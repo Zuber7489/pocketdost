@@ -36,6 +36,10 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+
         val apiKey = loadEnvValue("GEMINI_API_KEY", "")
         val liveModel = loadEnvValue("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         val textModel = loadEnvValue("GEMINI_TEXT_MODEL", "gemini-2.5-flash")
@@ -94,6 +98,9 @@ dependencies {
     // Rive runtime for Kiki character animation
     implementation(libs.rive.android)
     implementation(libs.androidx.startup.runtime)
+
+    // Offline on-device "Kiki" wake-word spotting
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 
     // Networking & JSON for Gemini Live WebSocket + REST
     implementation(libs.okhttp)

@@ -202,10 +202,20 @@ fun PocketDostScreen(
                 }
 
                 // Single Warm Peach Voice Orb with Crisp White Rim (exact match!)
-                Box(
-                    modifier = Modifier.padding(bottom = 32.dp),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    modifier = Modifier.padding(bottom = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (!state.isLiveConnected && !state.isLiveConnecting && state.isWakeWordListening) {
+                        Text(
+                            text = "Say \"Kiki\" or tap mic",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MutedInk.copy(alpha = 0.80f),
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(78.dp)
@@ -256,6 +266,7 @@ fun PocketDostScreen(
                     selectedVoice = state.voice,
                     speakerGain = state.speakerGain,
                     showSubtitles = state.showSubtitles,
+                    wakeWordEnabled = state.wakeWordEnabled,
                     memories = state.userContext.memories,
                     isLiveActive = state.isLiveConnected || state.isLiveConnecting,
                     onDismiss = { showSettings = false },
@@ -263,6 +274,15 @@ fun PocketDostScreen(
                     onSelectVoice = viewModel::selectVoice,
                     onSelectSpeakerGain = viewModel::selectSpeakerGain,
                     onToggleSubtitles = viewModel::setShowSubtitles,
+                    onToggleWakeWord = { enabled ->
+                        if (enabled) {
+                            onRequestMicPermission {
+                                viewModel.setWakeWordEnabled(enabled = true, micGranted = true)
+                            }
+                        } else {
+                            viewModel.setWakeWordEnabled(enabled = false, micGranted = false)
+                        }
+                    },
                     onDeleteMemory = viewModel::deleteMemory,
                     onClearAllMemories = viewModel::clearAllMemories,
                 )

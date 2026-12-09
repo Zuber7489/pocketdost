@@ -56,6 +56,7 @@ fun KikiSettingsSheet(
     selectedVoice: KikiVoice,
     speakerGain: SpeakerGain,
     showSubtitles: Boolean,
+    wakeWordEnabled: Boolean,
     memories: List<String>,
     isLiveActive: Boolean,
     onDismiss: () -> Unit,
@@ -63,6 +64,7 @@ fun KikiSettingsSheet(
     onSelectVoice: (KikiVoice) -> Unit,
     onSelectSpeakerGain: (SpeakerGain) -> Unit,
     onToggleSubtitles: (Boolean) -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
     onDeleteMemory: (String) -> Unit,
     onClearAllMemories: () -> Unit,
 ) {
@@ -239,43 +241,20 @@ fun KikiSettingsSheet(
             }
 
             // 4. Live Subtitles Toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White)
-                    .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-                    .clickable { onToggleSubtitles(!showSubtitles) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Live captions",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DeepInk,
-                    )
-                    Text(
-                        text = "Show spoken subtitles below Kiki",
-                        fontSize = 12.sp,
-                        color = MutedInk,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Switch(
-                    checked = showSubtitles,
-                    onCheckedChange = onToggleSubtitles,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = ActiveBorder,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Color(0xFFE0D1CF),
-                        uncheckedBorderColor = Color.Transparent,
-                    ),
-                )
-            }
+            SettingSwitchCard(
+                title = "Live captions",
+                subtitle = "Show spoken subtitles below Kiki",
+                checked = showSubtitles,
+                onCheckedChange = onToggleSubtitles,
+            )
+
+            // 5. Offline Wake Word ("Kiki") while app is open
+            SettingSwitchCard(
+                title = "Say \"Kiki\" to wake",
+                subtitle = "Hands-free offline trigger while app is open",
+                checked = wakeWordEnabled,
+                onCheckedChange = onToggleWakeWord,
+            )
 
             // 5. Memories
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,6 +343,52 @@ fun KikiSettingsSheet(
 
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingSwitchCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = DeepInk,
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = MutedInk,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = ActiveBorder,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0xFFE0D1CF),
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
     }
 }
 
