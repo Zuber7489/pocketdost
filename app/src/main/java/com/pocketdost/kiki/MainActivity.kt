@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.pocketdost.kiki.ui.PocketDostScreen
 import com.pocketdost.kiki.ui.PocketDostViewModel
 import com.pocketdost.kiki.ui.theme.PocketDostTheme
@@ -23,20 +24,21 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PocketDostViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
             PocketDostTheme {
-                var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
                 val micPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
                     if (granted) {
-                        pendingAction?.invoke()
+                        pendingMicAction?.invoke()
                     }
-                    pendingAction = null
+                    pendingMicAction = null
                 }
 
                 PocketDostScreen(
@@ -50,7 +52,7 @@ class MainActivity : ComponentActivity() {
                         if (hasPerm) {
                             onGranted()
                         } else {
-                            pendingAction = onGranted
+                            pendingMicAction = onGranted
                             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },

@@ -12,6 +12,29 @@ enum class StudyPhase {
     BREAK,
 }
 
+enum class KikiVoice(val wireName: String, val vibe: String) {
+    SULAFAT("Sulafat", "Warm"),
+    PUCK("Puck", "Upbeat"),
+    AOEDE("Aoede", "Breezy"),
+    ZEPHYR("Zephyr", "Bright");
+
+    companion object {
+        fun fromWireName(value: String?): KikiVoice =
+            entries.firstOrNull { it.wireName.equals(value?.trim(), ignoreCase = true) } ?: SULAFAT
+    }
+}
+
+enum class SpeakerGain(val label: String, val ratioLabel: String, val multiplier: Float) {
+    NATURAL("Normal", "1.0x", 1.0f),
+    BOOSTED("Boost", "1.85x", 1.85f),
+    MAX("Max", "2.5x", 2.5f);
+
+    companion object {
+        fun fromName(value: String?): SpeakerGain =
+            entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: BOOSTED
+    }
+}
+
 enum class CharacterMood(val wireName: String, val riveIndex: Float) {
     HAPPY("happy", 0f),
     EXCITED("excited", 1f),
@@ -31,10 +54,7 @@ data class UserContext(
     val userName: String = "Yaar",
     val streakDays: Int = 3,
     val activeMode: ActiveMode = ActiveMode.CHITCHAT,
-    val memories: List<String> = listOf(
-        "Loves late-night masala chai",
-        "Preparing for upcoming tech interviews",
-    ),
+    val memories: List<String> = emptyList(),
     val studyPhase: StudyPhase = StudyPhase.IDLE,
 )
 

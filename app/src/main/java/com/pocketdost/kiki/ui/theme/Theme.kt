@@ -10,28 +10,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object DostColors {
-    val BgDeep = Color(0xFF0A0B10)
-    val SurfaceElevated = Color(0xFF141620)
-    val SurfaceCard = Color(0xFF1C1F2C)
-    val SurfaceBubbleKiki = Color(0xFF1E2130)
-    val BorderHairline = Color(0x14FFFFFF)
+    val BgDeep = Color(0xFF101116)
+    val SurfaceElevated = Color(0xFF171921)
+    val SurfaceCard = Color(0xFF1F222C)
+    val SurfaceBubbleKiki = Color(0xFF212430)
+    val BorderHairline = Color(0x12FFFFFF)
 
-    val TextPrimary = Color(0xFFF6F7FB)
-    val TextSecondary = Color(0xFF9EA4B8)
-    val TextMuted = Color(0xFF6E758C)
+    val TextPrimary = Color(0xFFF3F4F8)
+    val TextSecondary = Color(0xFF9BA1B4)
+    val TextMuted = Color(0xFF6B7287)
 
-    val AccentChitchat = Color(0xFFFF7A59)
-    val AccentVent = Color(0xFF9B8CFF)
-    val AccentStudy = Color(0xFF2DD4BF)
+    val AccentChitchat = Color(0xFFFF8562)
+    val AccentVent = Color(0xFFA799FF)
+    val AccentStudy = Color(0xFF34D399)
 
     val LiveGreen = Color(0xFF22C55E)
     val LiveRed = Color(0xFFEF4444)
-    val StreakAmber = Color(0xFFFFB020)
+    val StreakAmber = Color(0xFFFBBF24)
 }
 
 private val PocketDostColorScheme = darkColorScheme(
     primary = DostColors.AccentChitchat,
-    onPrimary = Color(0xFF0A0B10),
+    onPrimary = Color(0xFF101116),
     secondary = DostColors.AccentVent,
     tertiary = DostColors.AccentStudy,
     background = DostColors.BgDeep,
@@ -64,14 +64,14 @@ private val PocketDostTypography = Typography(
     ),
     bodyMedium = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
         color = DostColors.TextPrimary,
     ),
     labelMedium = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelSmall = TextStyle(
         fontWeight = FontWeight.Medium,

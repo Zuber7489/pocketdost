@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PocketDost" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.PocketDost" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#F6ECEC</item>
+        <item name="android:statusBarColor">#9C8486</item>
+        <item name="android:navigationBarColor">#E7D3DC</item>
+    </style>
+
+    <style name="Theme.PocketDost.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F6ECEC</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_jolly</item>
+        <item name="windowSplashScreenIconBackgroundColor">#F6ECEC</item>
+        <item name="postSplashScreenTheme">@style/Theme.PocketDost</item>
+    </style>
 </resources>

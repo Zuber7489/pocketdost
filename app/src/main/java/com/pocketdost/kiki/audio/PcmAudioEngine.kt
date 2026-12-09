@@ -33,10 +33,14 @@ class PcmAudioEngine {
     private var audioTrack: AudioTrack? = null
     private val playbackLock = Any()
 
+    @Volatile
+    var playbackGain: Float = 1.85f
+
     @SuppressLint("MissingPermission")
     fun startCapture(
         scope: CoroutineScope,
         onPcmChunk: (ByteArray) -> Unit,
+        onMicAmplitude: (Float) -> Unit = {},
         onError: (String) -> Unit,
     ) {
         stopCapture()
@@ -82,7 +86,9 @@ class PcmAudioEngine {
             while (isActive && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 val read = recorder.read(chunk, 0, chunk.size)
                 if (read > 0) {
-                    onPcmChunk(chunk.copyOf(read))
+                    val bytes = chunk.copyOf(read)
+                    onMicAmplitude(computePcmAmplitude(bytes, read))
+                    onPcmChunk(bytes)
                 }
             }
         }
@@ -114,7 +120,7 @@ class PcmAudioEngine {
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build(),
                 )
@@ -134,14 +140,49 @@ class PcmAudioEngine {
         }
     }
 
-    fun writePlaybackPcm(pcm24k: ByteArray) {
+    fun writePlaybackPcm(pcm24k: ByteArray): Float {
+        val gain = playbackGain.coerceIn(0.5f, 3.0f)
+        val processed = if (gain == 1.0f) pcm24k else applyGain(pcm24k, gain)
         synchronized(playbackLock) {
-            val track = audioTrack ?: return
+            val track = audioTrack ?: return 0f
             if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
                 track.play()
             }
-            track.write(pcm24k, 0, pcm24k.size)
+            track.write(processed, 0, processed.size)
         }
+        return computePcmAmplitude(processed, processed.size)
+    }
+
+    private fun applyGain(pcm16: ByteArray, gain: Float): ByteArray {
+        val out = ByteArray(pcm16.size)
+        var i = 0
+        while (i + 1 < pcm16.size) {
+            val lo = pcm16[i].toInt() and 0xFF
+            val hi = pcm16[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val scaled = (sample * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = (scaled and 0xFF).toByte()
+            out[i + 1] = ((scaled ushr 8) and 0xFF).toByte()
+            i += 2
+        }
+        return out
+    }
+
+    private fun computePcmAmplitude(pcm16: ByteArray, length: Int): Float {
+        if (length < 2) return 0f
+        var sumSq = 0.0
+        val samples = length / 2
+        var i = 0
+        while (i + 1 < length) {
+            val lo = pcm16[i].toInt() and 0xFF
+            val hi = pcm16[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val norm = sample / 32768.0
+            sumSq += norm * norm
+            i += 2
+        }
+        val rms = kotlin.math.sqrt(sumSq / samples).toFloat()
+        return (rms * 3.2f).coerceIn(0f, 1f)
     }
 
     fun interruptPlayback() {
