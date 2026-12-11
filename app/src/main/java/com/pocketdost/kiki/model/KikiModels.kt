@@ -1,5 +1,7 @@
 package com.pocketdost.kiki.model
 
+import kotlinx.serialization.Serializable
+
 enum class ActiveMode(val label: String) {
     CHITCHAT("Chitchat"),
     VENT("Dil Ki Baat"),
@@ -35,6 +37,7 @@ enum class SpeakerGain(val label: String, val ratioLabel: String, val multiplier
     }
 }
 
+@Serializable
 enum class CharacterMood(val wireName: String, val riveIndex: Float) {
     HAPPY("happy", 0f),
     EXCITED("excited", 1f),
@@ -58,6 +61,7 @@ data class UserContext(
     val studyPhase: StudyPhase = StudyPhase.IDLE,
 )
 
+@Serializable
 data class ChatMessage(
     val id: String,
     val isUser: Boolean,

@@ -9,3 +9,6 @@
 .externalNativeBuild
 .cxx
 .env
+*.apk
+replay_*.log
+node_modules/

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pocketdost.kiki.BuildConfig
 import com.pocketdost.kiki.audio.PcmAudioEngine
+import com.pocketdost.kiki.audio.VoicePreviewHelper
 import com.pocketdost.kiki.audio.WakeWordEngine
 import com.pocketdost.kiki.live.GeminiLiveClient
 import com.pocketdost.kiki.model.ActiveMode
@@ -15,12 +16,15 @@ import com.pocketdost.kiki.model.KikiVoice
 import com.pocketdost.kiki.model.SpeakerGain
 import com.pocketdost.kiki.model.UserContext
 import com.pocketdost.kiki.prompt.KikiPromptBuilder
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -29,10 +33,12 @@ import java.util.UUID
 data class PocketDostUiState(
     val userContext: UserContext = UserContext(),
     val voice: KikiVoice = KikiVoice.SULAFAT,
+    val previewingVoice: KikiVoice? = null,
     val speakerGain: SpeakerGain = SpeakerGain.BOOSTED,
     val showSubtitles: Boolean = true,
     val wakeWordEnabled: Boolean = true,
     val isWakeWordListening: Boolean = false,
+    val isQuietTextMode: Boolean = false,
     val mood: CharacterMood = CharacterMood.HAPPY,
     val reaction: String = "none",
     val reactionSeq: Long = 0L,
@@ -42,6 +48,7 @@ data class PocketDostUiState(
     val isSpeaking: Boolean = false,
     val voiceAmplitude: Float = 0f,
     val micAmplitude: Float = 0f,
+    val sessionNotice: String? = null,
     val errorMessage: String? = null,
     val hasApiKey: Boolean = BuildConfig.GEMINI_API_KEY.isNotBlank() &&
         BuildConfig.GEMINI_API_KEY != "your_gemini_api_key_here",
@@ -56,15 +63,22 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         const val KEY_SHOW_SUBTITLES = "show_subtitles"
         const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         const val KEY_MEMORIES = "auto_memories"
+        const val KEY_CHAT_HISTORY = "chat_history_v1"
     }
 
+    private val jsonCodec = Json { ignoreUnknownKeys = true }
     private val prefs = application.getSharedPreferences("pocket_dost_prefs", Context.MODE_PRIVATE)
     private val promptBuilder = KikiPromptBuilder(application)
     private val audioEngine = PcmAudioEngine()
     private val wakeWordEngine = WakeWordEngine(application)
+    private val voicePreviewHelper = VoicePreviewHelper(application)
 
     private var isInForeground = false
     private var hasMicPermission = false
+    private var lastMoodToolAtMs = 0L
+    private var pendingTypedText: String? = null
+    private var activeTranscriptSpeakerIsUser: Boolean? = null
+    private var noticeJob: Job? = null
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<PocketDostUiState> = _uiState.asStateFlow()
@@ -77,17 +91,36 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         scope = viewModelScope,
         audioEngine = audioEngine,
         onConnected = {
-            _uiState.update { it.copy(isLiveConnected = true, isLiveConnecting = false, errorMessage = null) }
+            activeTranscriptSpeakerIsUser = null
+            _uiState.update {
+                it.copy(
+                    isLiveConnected = true,
+                    isLiveConnecting = false,
+                    errorMessage = null,
+                    sessionNotice = null,
+                )
+            }
+            val queued = pendingTypedText
+            if (!queued.isNullOrBlank()) {
+                pendingTypedText = null
+                sendTextNow(queued)
+            }
         },
-        onDisconnected = {
+        onDisconnected = { reason ->
+            activeTranscriptSpeakerIsUser = null
             _uiState.update {
                 it.copy(
                     isLiveConnected = false,
                     isLiveConnecting = false,
                     isSpeaking = false,
+                    isQuietTextMode = false,
                     voiceAmplitude = 0f,
+                    micAmplitude = 0f,
                     reaction = "none",
                 )
+            }
+            if (!reason.isNullOrBlank()) {
+                showSessionNotice(reason)
             }
             viewModelScope.launch {
                 delay(250)
@@ -102,6 +135,9 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         },
+        onTurnComplete = {
+            activeTranscriptSpeakerIsUser = null
+        },
         onVoiceAmplitude = { amp ->
             _uiState.update { it.copy(voiceAmplitude = amp) }
         },
@@ -109,6 +145,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.update { it.copy(micAmplitude = amp) }
         },
         onMoodChange = { nextMood ->
+            lastMoodToolAtMs = System.currentTimeMillis()
             _uiState.update { it.copy(mood = nextMood) }
         },
         onReaction = { nextReaction ->
@@ -124,12 +161,19 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         },
         onActivityChange = { activity ->
             val mode = if (activity == "focus_work") ActiveMode.STUDY_BUDDY else ActiveMode.CHITCHAT
-            _uiState.update { it.copy(userContext = it.userContext.copy(activeMode = mode)) }
+            _uiState.update {
+                it.copy(
+                    userContext = it.userContext.copy(activeMode = mode),
+                    reaction = if (activity == "focus_work") "work" else "none",
+                    reactionSeq = it.reactionSeq + 1L,
+                )
+            }
         },
         onTranscript = { isUser, text ->
             appendMessage(isUser = isUser, text = text)
         },
         onError = { err ->
+            pendingTypedText = null
             _uiState.update { it.copy(errorMessage = err, isLiveConnecting = false) }
         },
     )
@@ -142,6 +186,9 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         val wakeWordEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, true)
         val memRaw = prefs.getString(KEY_MEMORIES, null)
         val memories = memRaw?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+        val savedHistory = prefs.getString(KEY_CHAT_HISTORY, null)?.let { raw ->
+            runCatching { jsonCodec.decodeFromString<List<ChatMessage>>(raw).takeLast(24) }.getOrNull()
+        } ?: emptyList()
 
         return PocketDostUiState(
             userContext = UserContext(userName = userName, memories = memories),
@@ -149,7 +196,24 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             speakerGain = gain,
             showSubtitles = showSubtitles,
             wakeWordEnabled = wakeWordEnabled,
+            messages = savedHistory,
         )
+    }
+
+    private fun showSessionNotice(message: String) {
+        noticeJob?.cancel()
+        _uiState.update { it.copy(sessionNotice = message) }
+        noticeJob = viewModelScope.launch {
+            delay(4200L)
+            _uiState.update { cur ->
+                if (cur.sessionNotice == message) cur.copy(sessionNotice = null) else cur
+            }
+        }
+    }
+
+    fun dismissSessionNotice() {
+        noticeJob?.cancel()
+        _uiState.update { it.copy(sessionNotice = null) }
     }
 
     private fun saveAutoMemory(fact: String) {
@@ -195,8 +259,9 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
                 onKeywordDetected = {
                     val cur = _uiState.value
                     if (!cur.isLiveConnected && !cur.isLiveConnecting) {
+                        audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.WAKE)
                         _uiState.update { it.copy(mood = CharacterMood.EXCITED) }
-                        startLiveSession()
+                        startLiveSession(captureMic = true)
                     }
                 },
                 onStateChange = { listening ->
@@ -218,22 +283,43 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectVoice(voice: KikiVoice) {
-        if (_uiState.value.voice == voice) return
-        prefs.edit().putString(KEY_VOICE_NAME, voice.wireName).apply()
+        val changed = _uiState.value.voice != voice
+        if (changed) {
+            prefs.edit().putString(KEY_VOICE_NAME, voice.wireName).apply()
+        }
         val wasLive = _uiState.value.isLiveConnected || _uiState.value.isLiveConnecting
+        val wasQuiet = _uiState.value.isQuietTextMode
         _uiState.update {
             it.copy(
                 voice = voice,
-                isLiveConnected = false,
-                isLiveConnecting = wasLive,
-                isSpeaking = false,
-                voiceAmplitude = 0f,
+                previewingVoice = if (!wasLive) voice else null,
+                isLiveConnected = if (changed) false else it.isLiveConnected,
+                isLiveConnecting = if (changed) wasLive else it.isLiveConnecting,
+                isSpeaking = if (changed) false else it.isSpeaking,
+                voiceAmplitude = if (changed) 0f else it.voiceAmplitude,
             )
         }
-        if (wasLive) {
+
+        if (changed && wasLive) {
             wakeWordEngine.stop(waitForRelease = true)
             val state = _uiState.value
-            liveClient.connect(promptBuilder.build(state.userContext), voice.wireName)
+            liveClient.reconnectPreservingSession(
+                systemPrompt = promptBuilder.build(state.userContext),
+                voiceName = voice.wireName,
+                captureMic = !wasQuiet,
+            )
+            showSessionNotice("Switched to ${voice.wireName} voice")
+        } else if (!wasLive) {
+            viewModelScope.launch {
+                voicePreviewHelper.playPreview(voice.wireName) { err ->
+                    _uiState.update { state ->
+                        if (state.previewingVoice == voice) state.copy(previewingVoice = null) else state
+                    }
+                    if (!err.isNullOrBlank()) {
+                        showSessionNotice(err)
+                    }
+                }
+            }
         }
     }
 
@@ -263,56 +349,146 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun toggleLiveVoice() {
-        hasMicPermission = true
-        val state = _uiState.value
-        if (state.isLiveConnected || state.isLiveConnecting) {
-            liveClient.disconnect()
-            return
-        }
-        startLiveSession()
+    fun clearChatHistory() {
+        prefs.edit().remove(KEY_CHAT_HISTORY).apply()
+        activeTranscriptSpeakerIsUser = null
+        _uiState.update { it.copy(messages = emptyList()) }
     }
 
-    private fun startLiveSession() {
+    fun toggleLiveVoice() {
+        hasMicPermission = true
+        voicePreviewHelper.stop()
+        val state = _uiState.value
+        if (state.isLiveConnected || state.isLiveConnecting) {
+            if (state.isQuietTextMode && state.isLiveConnected) {
+                // Upgrade quiet typed session straight to live voice mic!
+                wakeWordEngine.stop(waitForRelease = true)
+                liveClient.setCaptureEnabled(true)
+                audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.WAKE)
+                _uiState.update { it.copy(isQuietTextMode = false) }
+            } else {
+                audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.END)
+                liveClient.disconnect()
+            }
+            return
+        }
+        audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.WAKE)
+        startLiveSession(captureMic = true)
+    }
+
+    fun sendTypedMessage(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+        voicePreviewHelper.stop()
+        val state = _uiState.value
+        if (state.isLiveConnected) {
+            sendTextNow(text)
+            return
+        }
+        pendingTypedText = text
+        if (!state.isLiveConnecting) {
+            startLiveSession(captureMic = false)
+        }
+    }
+
+    fun endSession() {
+        audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.END)
+        liveClient.disconnect()
+    }
+
+    private fun sendTextNow(text: String) {
+        if (liveClient.sendText(text)) {
+            activeTranscriptSpeakerIsUser = null
+            appendMessage(isUser = true, text = text, closeTurnAfter = true)
+        }
+    }
+
+    private fun startLiveSession(captureMic: Boolean) {
         wakeWordEngine.stop(waitForRelease = true)
-        _uiState.update { it.copy(isLiveConnecting = true, isWakeWordListening = false, errorMessage = null) }
+        activeTranscriptSpeakerIsUser = null
+        _uiState.update {
+            it.copy(
+                isLiveConnecting = true,
+                isWakeWordListening = false,
+                isQuietTextMode = !captureMic,
+                errorMessage = null,
+                sessionNotice = null,
+            )
+        }
         val state = _uiState.value
         val renderedPrompt = promptBuilder.build(state.userContext)
-        liveClient.connect(renderedPrompt, state.voice.wireName)
+        liveClient.connect(renderedPrompt, state.voice.wireName, captureMic = captureMic)
     }
 
     fun pokeKiki() {
+        audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.POKE)
+        if (_uiState.value.isLiveConnected) return
         val cycle = listOf(CharacterMood.HAPPY, CharacterMood.PLAYFUL, CharacterMood.EXCITED)
         val current = _uiState.value.mood
         val next = cycle[(cycle.indexOf(current) + 1) % cycle.size]
         _uiState.update { it.copy(mood = next) }
     }
 
-    private fun appendMessage(isUser: Boolean, text: String) {
-        val cleaned = text.trim()
-        if (cleaned.isEmpty()) return
+    private fun inferMoodFromReply(text: String): CharacterMood? {
+        val lower = text.lowercase(Locale.ROOT)
+        return when {
+            listOf("haha", "hehe", "lol", "mazaak", "bakchodi").any { it in lower } -> CharacterMood.PLAYFUL
+            listOf("yay", "awesome", "sahi hai", "phod de", "mast", "congrats").any { it in lower } -> CharacterMood.EXCITED
+            listOf("sorry", "exhausting", "sad", "mushkil", "koi na", "tension", "ro mat", "care").any { it in lower } -> CharacterMood.COMFORTING
+            listOf("neend", "so ja", "soja", "goodnight", "raat ho", "sleep").any { it in lower } -> CharacterMood.SLEEPY
+            listOf("hmm", "soch", "let me think", "dekh").any { it in lower } -> CharacterMood.THINKING
+            else -> null
+        }
+    }
+
+    private fun appendMessage(isUser: Boolean, text: String, closeTurnAfter: Boolean = false) {
+        if (text.isBlank()) return
         val time = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+
+        val fallbackMood = if (!isUser && System.currentTimeMillis() - lastMoodToolAtMs > 2500L) {
+            inferMoodFromReply(text)
+        } else {
+            null
+        }
+
+        val canAppendToCurrentTurn = activeTranscriptSpeakerIsUser == isUser
+        activeTranscriptSpeakerIsUser = if (closeTurnAfter) null else isUser
 
         _uiState.update { state ->
             val list = state.messages
             val last = list.lastOrNull()
-            val updated = if (last != null && last.isUser == isUser) {
-                list.dropLast(1) + last.copy(text = "${last.text} $cleaned".replace(Regex("\\s+"), " ").trim())
+            val cleanNormalized = text.trim().replace(Regex("\\s+"), " ")
+            val updated = if (canAppendToCurrentTurn && last != null && last.isUser == isUser) {
+                val needsSpace = last.text.isNotEmpty() &&
+                    !last.text.last().isWhitespace() &&
+                    !text.first().isWhitespace() &&
+                    last.text.last() in charArrayOf('.', '!', '?') &&
+                    text.first().isLetterOrDigit()
+                val sep = if (needsSpace) " " else ""
+                val joined = "${last.text}$sep$text".replace(Regex("\\s+"), " ").trim()
+                list.dropLast(1) + last.copy(text = joined)
+            } else if (last != null && last.isUser == isUser && last.text.equals(cleanNormalized, ignoreCase = true)) {
+                list
             } else {
                 (list + ChatMessage(
                     id = UUID.randomUUID().toString(),
                     isUser = isUser,
-                    text = cleaned,
+                    text = cleanNormalized,
                     timestamp = time,
                     isTranscript = true,
-                )).takeLast(6)
+                )).takeLast(24)
             }
-            state.copy(messages = updated)
+            prefs.edit().putString(KEY_CHAT_HISTORY, jsonCodec.encodeToString(updated)).apply()
+            state.copy(
+                messages = updated,
+                mood = fallbackMood ?: state.mood,
+            )
         }
     }
 
     override fun onCleared() {
         super.onCleared()
+        voicePreviewHelper.stop()
         wakeWordEngine.release()
         liveClient.disconnect()
     }

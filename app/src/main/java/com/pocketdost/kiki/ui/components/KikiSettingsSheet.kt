@@ -54,6 +54,7 @@ private val MutedInk = Color(0xFF6B5E61)
 fun KikiSettingsSheet(
     userName: String,
     selectedVoice: KikiVoice,
+    previewingVoice: KikiVoice?,
     speakerGain: SpeakerGain,
     showSubtitles: Boolean,
     wakeWordEnabled: Boolean,
@@ -191,9 +192,9 @@ fun KikiSettingsSheet(
                                         color = DeepInk,
                                     )
                                     Text(
-                                        text = voice.vibe,
+                                        text = if (previewingVoice == voice) "Playing sample..." else voice.vibe,
                                         fontSize = 12.sp,
-                                        color = MutedInk,
+                                        color = if (previewingVoice == voice) ActiveBorder else MutedInk,
                                     )
                                 }
                             }

@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,12 +58,28 @@ fun KikiRiveStage(
         var webViewRef by remember { mutableStateOf<WebView?>(null) }
         var pageReady by remember { mutableStateOf(false) }
 
-        val jsUpdate =
-            "window.updateKikiState && window.updateKikiState('${mood.wireName}', $isListening, $isSpeaking, $voiceAmplitude, 0, '${activeMode.name}', '$reaction', $reactionSeq);"
+        val qVoice = (voiceAmplitude.coerceIn(0f, 1f) * 28f).toInt() / 28f
+        val qMic = (micAmplitude.coerceIn(0f, 1f) * 20f).toInt() / 20f
+        var lastSentAudioKey by remember { mutableIntStateOf(-1) }
 
-        LaunchedEffect(pageReady, mood, isListening, isSpeaking, voiceAmplitude, activeMode, reaction, reactionSeq) {
+        val jsStateUpdate =
+            "window.updateKikiState && window.updateKikiState('${mood.wireName}', $isListening, $isSpeaking, $qVoice, $qMic, '${activeMode.name}', '$reaction', $reactionSeq);"
+
+        LaunchedEffect(pageReady, mood, isListening, isSpeaking, activeMode, reaction, reactionSeq) {
             if (pageReady) {
-                webViewRef?.evaluateJavascript(jsUpdate, null)
+                webViewRef?.evaluateJavascript(jsStateUpdate, null)
+            }
+        }
+
+        LaunchedEffect(pageReady, qVoice, qMic) {
+            if (!pageReady) return@LaunchedEffect
+            val key = (qVoice * 100f).toInt() * 1000 + (qMic * 100f).toInt()
+            if (key != lastSentAudioKey) {
+                lastSentAudioKey = key
+                webViewRef?.evaluateJavascript(
+                    "window.setKikiAudio && window.setKikiAudio($qVoice, $qMic);",
+                    null,
+                )
             }
         }
 
@@ -85,6 +103,15 @@ fun KikiRiveStage(
                         useWideViewPort = true
                         loadWithOverviewMode = true
                     }
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun onPoke() {
+                                post { onPoke() }
+                            }
+                        },
+                        "KikiBridge",
+                    )
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                             Log.d("Kiki3D", "${msg.message()} (${msg.lineNumber()})")
@@ -94,7 +121,7 @@ fun KikiRiveStage(
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             pageReady = true
-                            view?.evaluateJavascript(jsUpdate, null)
+                            view?.evaluateJavascript(jsStateUpdate, null)
                         }
                     }
                     loadUrl("file:///android_asset/kiki3d.html")
