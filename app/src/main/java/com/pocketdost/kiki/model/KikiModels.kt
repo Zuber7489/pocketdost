@@ -6,6 +6,7 @@ enum class ActiveMode(val label: String) {
     CHITCHAT("Chitchat"),
     VENT("Dil Ki Baat"),
     STUDY_BUDDY("Study Buddy"),
+    DOCTOR("Doctor"),
 }
 
 enum class StudyPhase {

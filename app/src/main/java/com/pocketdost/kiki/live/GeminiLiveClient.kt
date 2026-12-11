@@ -253,7 +253,7 @@ class GeminiLiveClient(
                                         put("name", "perform_reaction")
                                         put(
                                             "description",
-                                            "Silently triggers a live 3D animation reaction on Kiki's body when reacting or when the user asks Kiki to laugh, wave, flex, stretch, eat a snack, paint, celebrate, act shy, dance, drink coffee, read, work, send hearts, or nap.",
+                                            "Silently triggers a live 3D animation reaction on Kiki's body when reacting or when the user asks Kiki to laugh, wave, flex, stretch, eat a snack, paint, celebrate, act shy, dance, drink coffee, read, work, wear a stethoscope (doctor), send hearts, or nap.",
                                         )
                                         putJsonObject("parameters") {
                                             put("type", "OBJECT")
@@ -274,6 +274,7 @@ class GeminiLiveClient(
                                                             "music",
                                                             "work",
                                                             "book",
+                                                            "doctor",
                                                             "hearts",
                                                             "nap",
                                                             "none",
@@ -322,6 +323,7 @@ class GeminiLiveClient(
                                                     putJsonArray("enum") {
                                                         add(JsonPrimitive("casual"))
                                                         add(JsonPrimitive("focus_work"))
+                                                        add(JsonPrimitive("doctor"))
                                                     }
                                                 }
                                             }

@@ -807,6 +807,66 @@
     confettiBits.push(bit);
   }
 
+  // 11. Doctor Stethoscope (for 'doctor' reaction & DOCTOR mode)
+  const stethoscopeGroup = new THREE.Group();
+  stethoscopeGroup.scale.set(0.001, 0.001, 0.001);
+  stethoscopeGroup.visible = false;
+  jollyRoot.add(stethoscopeGroup);
+
+  const stethTubeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.45, metalness: 0.1 });
+  const stethMetalMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.20, metalness: 0.85, clearcoat: 0.5 });
+  const stethDiscMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.35 });
+
+  // Collar loop wrapping cleanly over Kiki's neck/chest without clipping
+  const collarCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.22, 0.24, 0.45),
+    new THREE.Vector3(-0.44, 0.26, 0.22),
+    new THREE.Vector3(-0.34, 0.26, -0.22),
+    new THREE.Vector3(0.0, 0.26, -0.40),
+    new THREE.Vector3(0.34, 0.26, -0.22),
+    new THREE.Vector3(0.44, 0.26, 0.22),
+    new THREE.Vector3(0.22, 0.24, 0.45),
+  ]);
+  const collarTube = new THREE.Mesh(new THREE.TubeGeometry(collarCurve, 32, 0.022, 10, false), stethTubeMat);
+  collarTube.castShadow = true;
+  stethoscopeGroup.add(collarTube);
+
+  [-1, 1].forEach((side) => {
+    const frontDrop = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.22, 0.24, 0.45),
+      new THREE.Vector3(side * 0.16, 0.12, 0.56),
+      new THREE.Vector3(side * 0.06, -0.02, 0.61),
+      new THREE.Vector3(0, -0.08, 0.625),
+    ]);
+    const dropMesh = new THREE.Mesh(new THREE.TubeGeometry(frontDrop, 14, 0.019, 8, false), stethTubeMat);
+    dropMesh.castShadow = true;
+    stethoscopeGroup.add(dropMesh);
+
+    // Silver earpieces resting at front collar
+    const earTip = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), stethMetalMat);
+    earTip.position.set(side * 0.22, 0.25, 0.45);
+    stethoscopeGroup.add(earTip);
+  });
+
+  const stemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.08, 0.625),
+    new THREE.Vector3(0, -0.18, 0.645),
+    new THREE.Vector3(0, -0.26, 0.655),
+  ]);
+  const stemMesh = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 10, 0.018, 8, false), stethTubeMat);
+  stethoscopeGroup.add(stemMesh);
+
+  const chestPiece = new THREE.Group();
+  chestPiece.position.set(0, -0.27, 0.665);
+  chestPiece.rotation.x = Math.PI / 2 - 0.14;
+  stethoscopeGroup.add(chestPiece);
+
+  const chestRing = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.024, 24), stethMetalMat);
+  chestRing.castShadow = true;
+  chestPiece.add(chestRing);
+  const chestDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.026, 22), stethDiscMat);
+  chestPiece.add(chestDisc);
+
   // Touch & Drag 3D + Pointer Gaze Follow + Tap Poke
   let pointerDown = false;
   let lastPx = 0;
@@ -1086,6 +1146,10 @@
       tiltZ = Math.sin(t * 3.2) * 0.11;
       targetYaw = Math.sin(t * 2.1) * 0.18;
       targetPitch = 0.10;
+    } else if (state.idleAction === 'doctor') {
+      tiltZ = Math.sin(t * 1.8) * 0.04;
+      targetPitch = 0.05;
+      targetBob = Math.sin(t * 2.0) * 0.02;
     }
 
     [springY, velY] = stepSpring(springY, velY, targetBob, 140, 12, dt);
@@ -1182,6 +1246,12 @@
       leftArm.elbow.rotation.set(-1.05, 0.28, 0.20);
       rightArm.shoulder.rotation.set(-1.22, -0.48 + wiggle, 0.10);
       rightArm.elbow.rotation.set(-1.05, -0.28, -0.20);
+    } else if (state.idleAction === 'doctor') {
+      // Right paw gently checks chestpiece; left paw reassuringly open
+      rightArm.shoulder.rotation.set(-0.78, -0.46, 0.20);
+      rightArm.elbow.rotation.set(-0.72, -0.24, 0.06);
+      leftArm.shoulder.rotation.set(-0.26, 0.12, -0.42);
+      leftArm.elbow.rotation.set(-0.28, 0.08, 0.04);
     } else {
       const sway = Math.sin(t * 2.0) * 0.03;
       const talkL = smoothVoice > 0.05 ? Math.sin(t * 6.5) * smoothVoice * 0.14 : 0;
@@ -1303,6 +1373,11 @@
       bit.rotation.set(t * 5 + idx, t * 4, idx);
       bit.userData.mat.opacity = Math.sin(phase * Math.PI) * 0.92 * cfs;
     });
+
+    const stethTarget = (state.mode === 'DOCTOR' || state.idleAction === 'doctor') ? 1.0 : 0.001;
+    const ss = stethoscopeGroup.scale.x + (stethTarget - stethoscopeGroup.scale.x) * 0.20;
+    stethoscopeGroup.scale.set(ss, ss, ss);
+    stethoscopeGroup.visible = ss > 0.025;
 
     // Eyes + ^ ^ Happy Crescents + Eyebrows + Dynamic Blush
     if (state.idleAction === 'work' || state.idleAction === 'book' || state.idleAction === 'paint') {

@@ -153,10 +153,10 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         onReaction = { nextReaction ->
             _uiState.update {
                 it.copy(
-                    userContext = if (nextReaction == "none") {
-                        it.userContext.copy(activeMode = ActiveMode.CHITCHAT)
-                    } else {
-                        it.userContext
+                    userContext = when (nextReaction) {
+                        "doctor" -> it.userContext.copy(activeMode = ActiveMode.DOCTOR)
+                        "none" -> it.userContext.copy(activeMode = ActiveMode.CHITCHAT)
+                        else -> it.userContext
                     },
                     reaction = nextReaction,
                     reactionSeq = it.reactionSeq + 1L,
@@ -167,11 +167,20 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             saveAutoMemory(fact)
         },
         onActivityChange = { activity ->
-            val mode = if (activity == "focus_work") ActiveMode.STUDY_BUDDY else ActiveMode.CHITCHAT
+            val mode = when (activity) {
+                "focus_work" -> ActiveMode.STUDY_BUDDY
+                "doctor" -> ActiveMode.DOCTOR
+                else -> ActiveMode.CHITCHAT
+            }
+            val nextReaction = when (activity) {
+                "focus_work" -> "work"
+                "doctor" -> "doctor"
+                else -> "none"
+            }
             _uiState.update {
                 it.copy(
                     userContext = it.userContext.copy(activeMode = mode),
-                    reaction = if (activity == "focus_work") "work" else "none",
+                    reaction = nextReaction,
                     reactionSeq = it.reactionSeq + 1L,
                 )
             }
