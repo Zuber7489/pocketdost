@@ -34,6 +34,8 @@ data class PocketDostUiState(
     val wakeWordEnabled: Boolean = true,
     val isWakeWordListening: Boolean = false,
     val mood: CharacterMood = CharacterMood.HAPPY,
+    val reaction: String = "none",
+    val reactionSeq: Long = 0L,
     val messages: List<ChatMessage> = emptyList(),
     val isLiveConnected: Boolean = false,
     val isLiveConnecting: Boolean = false,
@@ -79,7 +81,13 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         },
         onDisconnected = {
             _uiState.update {
-                it.copy(isLiveConnected = false, isLiveConnecting = false, isSpeaking = false, voiceAmplitude = 0f)
+                it.copy(
+                    isLiveConnected = false,
+                    isLiveConnecting = false,
+                    isSpeaking = false,
+                    voiceAmplitude = 0f,
+                    reaction = "none",
+                )
             }
             viewModelScope.launch {
                 delay(250)
@@ -102,6 +110,14 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         },
         onMoodChange = { nextMood ->
             _uiState.update { it.copy(mood = nextMood) }
+        },
+        onReaction = { nextReaction ->
+            _uiState.update {
+                it.copy(
+                    reaction = nextReaction,
+                    reactionSeq = it.reactionSeq + 1L,
+                )
+            }
         },
         onSaveMemory = { fact ->
             saveAutoMemory(fact)

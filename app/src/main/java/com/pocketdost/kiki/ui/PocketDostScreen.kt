@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -183,6 +185,8 @@ fun PocketDostScreen(
                         voiceAmplitude = state.voiceAmplitude,
                         micAmplitude = state.micAmplitude,
                         activeMode = state.userContext.activeMode,
+                        reaction = state.reaction,
+                        reactionSeq = state.reactionSeq,
                     )
 
                     Spacer(Modifier.height(10.dp))
@@ -201,60 +205,100 @@ fun PocketDostScreen(
                     }
                 }
 
-                // Single Warm Peach Voice Orb with Crisp White Rim (exact match!)
+                // Single Warm Peach Voice Orb with Crisp White Rim + Live Mic Pulse Halo
                 Column(
                     modifier = Modifier.padding(bottom = 26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (!state.isLiveConnected && !state.isLiveConnecting && state.isWakeWordListening) {
-                        Text(
-                            text = "Say \"Kiki\" or tap mic",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MutedInk.copy(alpha = 0.80f),
-                            modifier = Modifier.padding(bottom = 10.dp),
+                        val wakePulse = rememberInfiniteTransition(label = "wake_pulse")
+                        val dotScale by wakePulse.animateFloat(
+                            initialValue = 0.75f,
+                            targetValue = 1.25f,
+                            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                            label = "wake_dot",
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .scale(dotScale)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE89B74)),
+                            )
+                            Text(
+                                text = "Say \"Kiki\" or tap mic",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MutedInk.copy(alpha = 0.85f),
+                            )
+                        }
                     }
 
+                    val orbHaloScale by animateFloatAsState(
+                        targetValue = if (state.isLiveConnected) 1f + (state.micAmplitude * 0.30f) else 1f,
+                        animationSpec = tween(90),
+                        label = "orb_halo",
+                    )
+
                     Box(
-                        modifier = Modifier
-                            .size(78.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (state.isLiveConnected) {
-                                    Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFFB7185)))
-                                } else {
-                                    Brush.linearGradient(listOf(orbAccent, WarmPeach))
-                                },
-                            )
-                            .border(
-                                width = 2.5.dp,
-                                color = Color.White.copy(alpha = 0.92f),
-                                shape = CircleShape,
-                            )
-                            .clickable(enabled = !state.isLiveConnecting) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (state.isLiveConnected || state.isLiveConnecting) {
-                                    viewModel.toggleLiveVoice()
-                                } else {
-                                    onRequestMicPermission { viewModel.toggleLiveVoice() }
-                                }
-                            },
                         contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(104.dp),
                     ) {
-                        if (state.isLiveConnecting) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.5.dp,
-                                color = DeepInk,
-                                modifier = Modifier.size(26.dp),
+                        if (state.isLiveConnected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(82.dp)
+                                    .scale(orbHaloScale)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFB7185).copy(alpha = 0.24f + state.micAmplitude * 0.24f)),
                             )
-                        } else {
-                            Icon(
-                                imageVector = if (state.isLiveConnected) Icons.Rounded.CallEnd else Icons.Rounded.Mic,
-                                contentDescription = if (state.isLiveConnected) "End voice" else "Talk to Kiki",
-                                tint = if (state.isLiveConnected) Color.White else DeepInk,
-                                modifier = Modifier.size(30.dp),
-                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (state.isLiveConnected) {
+                                        Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFFB7185)))
+                                    } else {
+                                        Brush.linearGradient(listOf(orbAccent, WarmPeach))
+                                    },
+                                )
+                                .border(
+                                    width = 2.5.dp,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    shape = CircleShape,
+                                )
+                                .clickable(enabled = !state.isLiveConnecting) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (state.isLiveConnected || state.isLiveConnecting) {
+                                        viewModel.toggleLiveVoice()
+                                    } else {
+                                        onRequestMicPermission { viewModel.toggleLiveVoice() }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (state.isLiveConnecting) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.5.dp,
+                                    color = DeepInk,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (state.isLiveConnected) Icons.Rounded.CallEnd else Icons.Rounded.Mic,
+                                    contentDescription = if (state.isLiveConnected) "End voice" else "Talk to Kiki",
+                                    tint = if (state.isLiveConnected) Color.White else DeepInk,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
                         }
                     }
                 }

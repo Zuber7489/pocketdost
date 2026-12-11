@@ -42,130 +42,166 @@
     powerPreference: 'high-performance'
   });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 2, 2.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1.5, 1.5));
   renderer.setSize(window.innerWidth || 320, window.innerHeight || 320);
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.appendChild(renderer.domElement);
 
-  // Studio softbox environment
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0e0e14);
-
-  const topBox = new THREE.Mesh(
-    new THREE.PlaneGeometry(10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfff3e2, side: THREE.DoubleSide })
-  );
-  topBox.position.set(0, 6, 2);
-  topBox.rotation.x = Math.PI / 2;
-  envScene.add(topBox);
-
-  const leftBox = new THREE.Mesh(
-    new THREE.PlaneGeometry(8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffd7b8, side: THREE.DoubleSide })
-  );
-  leftBox.position.set(-6, 2, 3);
-  leftBox.lookAt(0, 0, 0);
-  envScene.add(leftBox);
-
-  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-  pmrem.dispose();
-
-  // Fuzzy plush fur micro-bump texture
-  function createPlushBump() {
+  // --- SOFT SILKY PLUSH FLEECE TEXTURES ---
+  function createFurTextures() {
     const size = 256;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    const img = ctx.createImageData(size, size);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const n = Math.floor(110 + Math.random() * 145);
-      img.data[i] = n;
-      img.data[i + 1] = n;
-      img.data[i + 2] = n;
-      img.data[i + 3] = 255;
+
+    const cCol = document.createElement('canvas');
+    cCol.width = size;
+    cCol.height = size;
+    const ctxCol = cCol.getContext('2d');
+    ctxCol.fillStyle = '#f3eadb';
+    ctxCol.fillRect(0, 0, size, size);
+
+    const cBmp = document.createElement('canvas');
+    cBmp.width = size;
+    cBmp.height = size;
+    const ctxBmp = cBmp.getContext('2d');
+    ctxBmp.fillStyle = '#b8b8b8';
+    ctxBmp.fillRect(0, 0, size, size);
+
+    const cAlp = document.createElement('canvas');
+    cAlp.width = size;
+    cAlp.height = size;
+    const ctxAlp = cAlp.getContext('2d');
+    ctxAlp.clearRect(0, 0, size, size);
+
+    for (let i = 0; i < 6000; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const len = 2.5 + Math.random() * 4.2;
+      const ang = (Math.random() - 0.5) * 1.1 + Math.PI * 0.5;
+      const dx = Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+
+      const shade = Math.random();
+      ctxCol.strokeStyle = shade > 0.55
+        ? 'rgba(255, 251, 245, 0.52)'
+        : (shade > 0.22 ? 'rgba(239, 224, 203, 0.48)' : 'rgba(224, 206, 182, 0.38)');
+      ctxCol.lineWidth = 1.0 + Math.random() * 0.9;
+      ctxCol.lineCap = 'round';
+      ctxCol.beginPath();
+      ctxCol.moveTo(x, y);
+      ctxCol.lineTo(x + dx, y + dy);
+      ctxCol.stroke();
+
+      const bVal = Math.floor(175 + shade * 80);
+      ctxBmp.strokeStyle = `rgb(${bVal},${bVal},${bVal})`;
+      ctxBmp.lineWidth = 1.1 + Math.random() * 0.9;
+      ctxBmp.lineCap = 'round';
+      ctxBmp.beginPath();
+      ctxBmp.moveTo(x, y);
+      ctxBmp.lineTo(x + dx, y + dy);
+      ctxBmp.stroke();
+
+      if (i % 2 === 0) {
+        const aVal = 0.60 + shade * 0.40;
+        ctxAlp.strokeStyle = `rgba(255, 250, 244, ${aVal.toFixed(2)})`;
+        ctxAlp.lineWidth = 1.1 + Math.random() * 0.9;
+        ctxAlp.lineCap = 'round';
+        ctxAlp.beginPath();
+        ctxAlp.moveTo(x, y);
+        ctxAlp.lineTo(x + dx * 0.85, y + dy * 0.85);
+        ctxAlp.stroke();
+      }
     }
-    ctx.putImageData(img, 0, 0);
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(6, 6);
-    return tex;
+
+    const colTex = new THREE.CanvasTexture(cCol);
+    colTex.encoding = THREE.sRGBEncoding;
+    colTex.wrapS = THREE.RepeatWrapping;
+    colTex.wrapT = THREE.RepeatWrapping;
+    colTex.repeat.set(3, 3);
+
+    const bmpTex = new THREE.CanvasTexture(cBmp);
+    bmpTex.wrapS = THREE.RepeatWrapping;
+    bmpTex.wrapT = THREE.RepeatWrapping;
+    bmpTex.repeat.set(3, 3);
+
+    const alpTex = new THREE.CanvasTexture(cAlp);
+    alpTex.wrapS = THREE.RepeatWrapping;
+    alpTex.wrapT = THREE.RepeatWrapping;
+    alpTex.repeat.set(4, 4);
+
+    return { colTex, bmpTex, alpTex };
   }
 
-  // Procedural Turquoise + Orange Hibiscus Hawaiian Shirt Texture (exact Image 3/4/5)
-  function createHawaiianShirtTexture() {
-    const size = 512;
+  // Detailed Laptop Keyboard + Screen UI Textures
+  function createKeyboardTexture() {
     const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
+    c.width = 256;
+    c.height = 128;
     const ctx = c.getContext('2d');
-
-    // Rich tropical teal-turquoise base
-    ctx.fillStyle = '#22a6c4';
-    ctx.fillRect(0, 0, size, size);
-
-    // Subtle palm leaf shadows
-    ctx.fillStyle = '#1888a3';
-    for (let i = 0; i < 16; i++) {
-      const x = (i * 97) % size;
-      const y = (i * 131) % size;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 42, 16, (i * 0.7), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Vibrant orange/coral hibiscus flowers
-    function drawFlower(fx, fy, r) {
-      ctx.save();
-      ctx.translate(fx, fy);
-      for (let p = 0; p < 5; p++) {
-        ctx.rotate((Math.PI * 2) / 5);
-        ctx.fillStyle = p % 2 === 0 ? '#ff6b35' : '#ff8547';
-        ctx.beginPath();
-        ctx.ellipse(0, -r * 0.62, r * 0.42, r * 0.56, 0, 0, Math.PI * 2);
-        ctx.fill();
+    ctx.fillStyle = '#262b38';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = '#3b4254';
+    for (let r = 0; r < 5; r++) {
+      for (let col = 0; col < 12; col++) {
+        const w = (r === 4 && col >= 3 && col <= 7) ? 0 : 17;
+        if (w > 0) ctx.fillRect(10 + col * 20, 12 + r * 22, w, 16);
       }
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     }
-
-    const spots = [
-      [80, 90, 38], [240, 70, 42], [410, 120, 36],
-      [140, 240, 44], [330, 230, 38], [460, 290, 40],
-      [70, 390, 40], [230, 380, 36], [390, 430, 44],
-      [160, 480, 34], [470, 45, 32]
-    ];
-    spots.forEach(([x, y, r]) => drawFlower(x, y, r));
-
+    ctx.fillRect(72, 100, 96, 16); // Spacebar
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
     return tex;
   }
 
-  const plushBump = createPlushBump();
-  const hawaiianTex = createHawaiianShirtTexture();
+  function createScreenTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 160;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 256, 160);
+    g.addColorStop(0, '#1e293b');
+    g.addColorStop(1, '#312e81');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 160);
+    const colors = ['#93c5fd', '#fca5a5', '#a7f3d0', '#fde68a'];
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fillRect(22 + (i % 2) * 18, 24 + i * 17, 70 + ((i * 37) % 110), 8);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
 
-  // Warm bright studio lighting matching pastel studio look
-  const hemiLight = new THREE.HemisphereLight(0xfff9f2, 0xe8d0cb, 0.85);
+  const { colTex: furColorTex, bmpTex: furBumpTex, alpTex: furAlphaTex } = createFurTextures();
+  const keyTex = createKeyboardTexture();
+  const screenTex = createScreenTexture();
+
+  // Studio Lighting + Pastel Backdrop Ambient Bounce + Soft Shadow Map
+  const hemiLight = new THREE.HemisphereLight(0xfffaf4, 0xe8c4be, 0.86);
   scene.add(hemiLight);
 
   const keyLight = new THREE.DirectionalLight(0xfff7ee, 0.92);
   keyLight.position.set(2.2, 3.8, 4.4);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 512;
+  keyLight.shadow.mapSize.height = 512;
+  keyLight.shadow.camera.near = 1;
+  keyLight.shadow.camera.far = 12;
+  keyLight.shadow.camera.left = -2;
+  keyLight.shadow.camera.right = 2;
+  keyLight.shadow.camera.top = 2;
+  keyLight.shadow.camera.bottom = -2;
+  keyLight.shadow.bias = -0.002;
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xffe6dc, 0.50);
+  const rimLight = new THREE.DirectionalLight(0xffe8de, 0.62);
   rimLight.position.set(-3.0, 2.2, -2.5);
   scene.add(rimLight);
+
+  const bounceLight = new THREE.PointLight(0xffb8a8, 0.45, 6);
+  bounceLight.position.set(0, -1.5, 1.8);
+  scene.add(bounceLight);
 
   const state = {
     mood: 'happy',
@@ -177,6 +213,7 @@
     dragX: 0,
     dragY: 0,
     pokeBounce: 0,
+    pokeWink: 0,
     blinkTimer: 0,
     isBlinking: false,
     gazeX: 0,
@@ -187,70 +224,107 @@
     idleTimer: 1.5,
     idleAction: 'flex',
     idleActionTime: 0,
-    nextActionIdx: 0
+    nextActionIdx: 0,
+    liveReaction: 'none',
+    liveReactionSeq: 0,
+    liveReactionTime: 0
   };
 
-  // Warm creamy oat-beige fur (exact Meta Jolly tone from Images 1-5)
   const MOOD_SUIT = {
-    happy:      0xead8be,
-    excited:    0xf2dcb8,
-    listening:  0xdce6dc,
-    thinking:   0xe0dcf0,
-    comforting: 0xead8e6,
-    sleepy:     0xcfd1d9,
-    playful:    0xf2d5c4
+    happy:      0xf6ecdc,
+    excited:    0xfaeacc,
+    listening:  0xe7f0e6,
+    thinking:   0xeae7f7,
+    comforting: 0xf4e6f0,
+    sleepy:     0xdde0e8,
+    playful:    0xfbe6da
   };
 
-  const suitMat = new THREE.MeshPhysicalMaterial({
+  const suitMat = new THREE.MeshStandardMaterial({
     color: MOOD_SUIT.happy,
+    map: furColorTex,
     roughness: 0.94,
     metalness: 0.0,
-    bumpMap: plushBump,
-    bumpScale: 0.04,
-    envMapIntensity: 0.22
+    bumpMap: furBumpTex,
+    bumpScale: 0.042
   });
 
-  const faceSkinMat = new THREE.MeshPhysicalMaterial({
+  const furShellMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: furColorTex,
+    alphaMap: furAlphaTex,
+    transparent: false,
+    alphaTest: 0.52,
+    roughness: 0.96,
+    metalness: 0.0
+  });
+
+  function addFurLayers(parent, geo, pos, scale, withShell = true) {
+    const base = new THREE.Mesh(geo, suitMat);
+    base.position.copy(pos);
+    base.scale.copy(scale);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    parent.add(base);
+
+    if (withShell) {
+      const shell = new THREE.Mesh(geo, furShellMat);
+      shell.position.copy(pos);
+      shell.scale.copy(scale).multiplyScalar(1.022);
+      parent.add(shell);
+    }
+
+    return base;
+  }
+
+  const faceSkinMat = new THREE.MeshStandardMaterial({
     color: 0xf8cbb2,
-    roughness: 0.68,
-    metalness: 0.0,
-    clearcoat: 0.04,
-    envMapIntensity: 0.20
+    roughness: 0.66,
+    metalness: 0.0
+  });
+
+  const faceAoMat = new THREE.MeshBasicMaterial({
+    color: 0xd48e7a,
+    transparent: true,
+    opacity: 0.20
   });
 
   const cheekMat = new THREE.MeshStandardMaterial({
     color: 0xf4847a,
     roughness: 0.85,
     transparent: true,
-    opacity: 0.45
+    opacity: 0.42
   });
 
   const eyeBlackMat = new THREE.MeshPhysicalMaterial({
     color: 0x090a0d,
     roughness: 0.08,
-    clearcoat: 0.9,
-    envMapIntensity: 0.4
+    clearcoat: 0.9
   });
 
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
   const mouthDarkMat = new THREE.MeshStandardMaterial({
     color: 0x2b1517,
-    roughness: 0.75
+    roughness: 0.78
+  });
+
+  const browMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3e3b,
+    roughness: 0.8
+  });
+
+  const teethMat = new THREE.MeshStandardMaterial({
+    color: 0xfffaf4,
+    roughness: 0.4
   });
 
   const tongueMat = new THREE.MeshStandardMaterial({
-    color: 0xff6b82,
-    roughness: 0.6
+    color: 0xff7088,
+    roughness: 0.58
   });
 
-  const shirtMat = new THREE.MeshStandardMaterial({
-    map: hawaiianTex,
-    roughness: 0.82,
-    side: THREE.DoubleSide
-  });
-
-  // Soft Contact Shadow Disc under Jolly's feet on the pastel studio floor
+  // Ground Shadow Receiver + Soft Contact Shadow Disc
   function createShadowTexture() {
     const c = document.createElement('canvas');
     c.width = 128;
@@ -265,225 +339,342 @@
     return new THREE.CanvasTexture(c);
   }
   const floorShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.7, 1.1),
+    new THREE.PlaneGeometry(1.85, 1.18),
     new THREE.MeshBasicMaterial({ map: createShadowTexture(), transparent: true, depthWrite: false })
   );
   floorShadow.rotation.x = -Math.PI / 2;
   floorShadow.position.set(0, -1.21, 0.05);
   scene.add(floorShadow);
-  // --- JOLLY CHARACTER (Seamless Fuzzy Cream Plush Body + Stubby Legs) ---
+
+  const shadowReceiver = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 2.2),
+    new THREE.ShadowMaterial({ opacity: 0.14 })
+  );
+  shadowReceiver.rotation.x = -Math.PI / 2;
+  shadowReceiver.position.set(0, -1.205, 0.1);
+  shadowReceiver.receiveShadow = true;
+  scene.add(shadowReceiver);
+
+  // --- JOLLY CHARACTER (Pear-Tapered Plush Body + Brows + Crescent Eyes + Springs) ---
   const jollyRoot = new THREE.Group();
   jollyRoot.position.set(0, -0.06, 0);
   scene.add(jollyRoot);
 
-  // Upright capsule-pill torso (exact silhouette from Images 1-5)
-  const torsoGeo = new THREE.CylinderGeometry(0.64, 0.66, 0.92, 48, 16, false);
-  const torsoMesh = new THREE.Mesh(torsoGeo, suitMat);
-  torsoMesh.position.set(0, 0.02, 0);
-  torsoMesh.scale.set(1.0, 1.0, 0.86);
-  jollyRoot.add(torsoMesh);
+  // Seamless organic pear-shaped body via SplineCurve + LatheGeometry (zero cylinder/sphere seams)
+  const pearSpline = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, -0.82),
+    new THREE.Vector2(0.36, -0.80),
+    new THREE.Vector2(0.63, -0.62),
+    new THREE.Vector2(0.70, -0.34),
+    new THREE.Vector2(0.65, 0.02),
+    new THREE.Vector2(0.59, 0.36),
+    new THREE.Vector2(0.55, 0.64),
+    new THREE.Vector2(0.42, 0.88),
+    new THREE.Vector2(0.20, 1.00),
+    new THREE.Vector2(0.0, 1.04)
+  ]);
+  const pearGeo = new THREE.LatheGeometry(pearSpline.getPoints(30), 32);
+  addFurLayers(
+    jollyRoot,
+    pearGeo,
+    new THREE.Vector3(0, 0.0, 0),
+    new THREE.Vector3(1.0, 1.0, 0.86),
+    true
+  );
 
-  // Rounded dome top (head/hood cap)
-  const headDome = new THREE.Mesh(new THREE.SphereGeometry(0.64, 48, 32), suitMat);
-  headDome.position.set(0, 0.46, 0);
-  headDome.scale.set(1.0, 0.96, 0.86);
-  jollyRoot.add(headDome);
-
-  // Rounded bottom pelvis cap
-  const bottomCap = new THREE.Mesh(new THREE.SphereGeometry(0.66, 44, 28), suitMat);
-  bottomCap.position.set(0, -0.42, 0);
-  bottomCap.scale.set(1.0, 0.66, 0.86);
-  jollyRoot.add(bottomCap);
-
-  // Two stubby plush legs (exact Image 3, 4, 5!)
+  // Stubby plush legs
   function makeLeg(side) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.46, 28), suitMat);
-    leg.position.set(side * 0.27, -0.82, 0.04);
-    jollyRoot.add(leg);
-
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 18), suitMat);
-    foot.scale.set(1.0, 0.62, 1.28);
-    foot.position.set(side * 0.27, -1.04, 0.09);
-    jollyRoot.add(foot);
+    addFurLayers(
+      jollyRoot,
+      new THREE.CylinderGeometry(0.19, 0.17, 0.46, 18),
+      new THREE.Vector3(side * 0.27, -0.82, 0.04),
+      new THREE.Vector3(1, 1, 1),
+      false
+    );
+    addFurLayers(
+      jollyRoot,
+      new THREE.SphereGeometry(0.18, 18, 14),
+      new THREE.Vector3(side * 0.27, -1.04, 0.09),
+      new THREE.Vector3(1.0, 0.62, 1.28),
+      false
+    );
   }
   makeLeg(-1);
   makeLeg(1);
 
-  // Sculpted plush hood rim around face
-  const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.095, 24, 48), suitMat);
-  hoodRim.position.set(0, 0.50, 0.36);
-  hoodRim.scale.set(1.12, 0.88, 0.78);
-  jollyRoot.add(hoodRim);
+  // Sculpted plush hood rim + inner AO groove around face
+  addFurLayers(
+    jollyRoot,
+    new THREE.TorusGeometry(0.385, 0.092, 16, 32),
+    new THREE.Vector3(0, 0.49, 0.35),
+    new THREE.Vector3(1.10, 0.88, 0.78),
+    true
+  );
 
-  // Warm peach rounded-oval face peeking out (exact Image 1/5)
-  const faceMesh = new THREE.Mesh(new THREE.SphereGeometry(0.38, 40, 32), faceSkinMat);
-  faceMesh.position.set(0, 0.50, 0.41);
+  const faceShadowRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.34, 0.035, 10, 28),
+    faceAoMat
+  );
+  faceShadowRing.position.set(0, 0.49, 0.40);
+  faceShadowRing.scale.set(1.10, 0.85, 0.5);
+  jollyRoot.add(faceShadowRing);
+
+  // Warm peach rounded-oval face
+  const faceMesh = new THREE.Mesh(new THREE.SphereGeometry(0.37, 36, 28), faceSkinMat);
+  faceMesh.position.set(0, 0.49, 0.40);
   faceMesh.scale.set(1.10, 0.84, 0.58);
+  faceMesh.receiveShadow = true;
   jollyRoot.add(faceMesh);
 
-  // Minimal glossy black bead eyes (exact Image 1 & 5 spacing)
-  function makeBeadEye(side) {
+  // Eyes (Bead + Glint + Eyelid + ^ ^ Happy Crescent)
+  function makeEye(side) {
     const eyePivot = new THREE.Group();
-    eyePivot.position.set(side * 0.165, 0.53, 0.625);
+    eyePivot.position.set(side * 0.160, 0.515, 0.612);
 
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.038, 22, 18), eyeBlackMat);
+    const beadGroup = new THREE.Group();
+    eyePivot.add(beadGroup);
+
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.037, 20, 16), eyeBlackMat);
     bead.scale.set(0.95, 1.12, 0.75);
-    eyePivot.add(bead);
+    beadGroup.add(bead);
 
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), glintMat);
     glint.position.set(0.011, 0.014, 0.027);
-    eyePivot.add(glint);
+    beadGroup.add(glint);
 
     const eyelid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.044, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.043, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
       faceSkinMat
     );
     eyelid.scale.set(1.0, 1.15, 0.82);
     eyelid.rotation.x = -1.35;
-    eyePivot.add(eyelid);
+    beadGroup.add(eyelid);
+
+    const crescent = new THREE.Mesh(
+      new THREE.TorusGeometry(0.036, 0.008, 8, 18, Math.PI * 0.82),
+      mouthDarkMat
+    );
+    crescent.rotation.z = Math.PI * 0.09;
+    crescent.position.set(0, -0.010, 0.014);
+    crescent.visible = false;
+    eyePivot.add(crescent);
 
     jollyRoot.add(eyePivot);
-    return { eyePivot, eyelid };
+    return { eyePivot, beadGroup, eyelid, crescent };
   }
-  const leftEye = makeBeadEye(-1);
-  const rightEye = makeBeadEye(1);
+  const leftEye = makeEye(-1);
+  const rightEye = makeEye(1);
 
-  // Soft rosy cheeks
-  const leftCheek = new THREE.Mesh(new THREE.SphereGeometry(0.062, 18, 14), cheekMat);
-  leftCheek.position.set(-0.22, 0.45, 0.58);
+  // Expressive Eyebrows
+  function makeBrow(side) {
+    const brow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.040, 0.0075, 8, 16, Math.PI * 0.65),
+      browMat
+    );
+    brow.rotation.z = Math.PI * 0.175;
+    brow.position.set(side * 0.162, 0.585, 0.595);
+    jollyRoot.add(brow);
+    return brow;
+  }
+  const leftBrow = makeBrow(-1);
+  const rightBrow = makeBrow(1);
+
+  // Dynamic Blush Cheeks
+  const leftCheek = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), cheekMat);
+  leftCheek.position.set(-0.215, 0.44, 0.57);
   leftCheek.scale.set(1.25, 0.75, 0.30);
   jollyRoot.add(leftCheek);
 
-  const rightCheek = new THREE.Mesh(new THREE.SphereGeometry(0.062, 18, 14), cheekMat);
-  rightCheek.position.set(0.22, 0.45, 0.58);
+  const rightCheek = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), cheekMat);
+  rightCheek.position.set(0.215, 0.44, 0.57);
   rightCheek.scale.set(1.25, 0.75, 0.30);
   jollyRoot.add(rightCheek);
 
-  // Cute centered smile + real-time speaking mouth
-  const smileGroup = new THREE.Group();
-  smileGroup.position.set(0, 0.45, 0.635);
-  jollyRoot.add(smileGroup);
+  // Sculpted Mouth Rig
+  const mouthAnchor = new THREE.Group();
+  mouthAnchor.position.set(0, 0.435, 0.618);
+  jollyRoot.add(mouthAnchor);
 
-  const closedSmile = new THREE.Mesh(
-    new THREE.TorusGeometry(0.052, 0.010, 10, 22, Math.PI * 0.72),
+  const upperLip = new THREE.Mesh(
+    new THREE.TorusGeometry(0.050, 0.0085, 10, 24, Math.PI * 0.74),
     mouthDarkMat
   );
-  closedSmile.rotation.z = Math.PI * 1.14;
-  closedSmile.position.set(0, 0.020, 0);
-  smileGroup.add(closedSmile);
+  upperLip.rotation.z = Math.PI * 1.13;
+  upperLip.position.set(0, 0.022, 0.006);
+  mouthAnchor.add(upperLip);
 
-  const openMouthGroup = new THREE.Group();
-  openMouthGroup.visible = false;
-  smileGroup.add(openMouthGroup);
+  const lowerLip = new THREE.Mesh(
+    new THREE.TorusGeometry(0.044, 0.0075, 10, 22, Math.PI * 0.68),
+    mouthDarkMat
+  );
+  lowerLip.rotation.z = Math.PI * 1.16;
+  lowerLip.position.set(0, 0.016, 0.004);
+  lowerLip.visible = false;
+  mouthAnchor.add(lowerLip);
 
-  const openCavity = new THREE.Mesh(new THREE.SphereGeometry(0.066, 20, 16), mouthDarkMat);
-  openCavity.scale.set(1.25, 0.78, 0.42);
-  openMouthGroup.add(openCavity);
+  const mouthCavityGroup = new THREE.Group();
+  mouthCavityGroup.position.set(0, -0.004, 0);
+  mouthCavityGroup.visible = false;
+  mouthAnchor.add(mouthCavityGroup);
 
-  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), tongueMat);
-  tongue.position.set(0, -0.022, 0.016);
-  tongue.scale.set(1.15, 0.5, 0.5);
-  openMouthGroup.add(tongue);
+  const openCavity = new THREE.Mesh(new THREE.SphereGeometry(0.052, 24, 18), mouthDarkMat);
+  openCavity.scale.set(1.16, 0.85, 0.36);
+  mouthCavityGroup.add(openCavity);
 
-  // Plump fuzzy arms seamlessly attached with shoulder socket spheres (YXZ order for natural forward+inward reach)
-  function makeArm(side) {
-    const pivot = new THREE.Group();
-    pivot.rotation.order = 'YXZ';
-    pivot.position.set(side * 0.48, 0.06, 0.04);
+  const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.014, 0.014), teethMat);
+  upperTeeth.position.set(0, 0.025, 0.010);
+  mouthCavityGroup.add(upperTeeth);
 
-    // Shoulder joint sphere embedded inside torso so arm never detaches on rotation
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.195, 24, 20), suitMat);
-    pivot.add(shoulder);
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), tongueMat);
+  tongue.position.set(0, -0.021, 0.014);
+  tongue.scale.set(1.06, 0.46, 0.44);
+  mouthCavityGroup.add(tongue);
 
-    const armMesh = new THREE.Mesh(new THREE.SphereGeometry(0.185, 28, 22), suitMat);
-    armMesh.scale.set(0.95, 1.75, 0.92);
-    armMesh.position.set(side * 0.08, -0.20, 0.02);
-    pivot.add(armMesh);
+  // Articulated Two-Segment Plush Arms
+  function makeArticulatedArm(side) {
+    const shoulder = new THREE.Group();
+    shoulder.rotation.order = 'YXZ';
+    shoulder.position.set(side * 0.56, 0.05, 0.08);
 
-    jollyRoot.add(pivot);
-    return pivot;
+    addFurLayers(
+      shoulder,
+      new THREE.SphereGeometry(0.17, 16, 12),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(1, 1, 1),
+      false
+    );
+    addFurLayers(
+      shoulder,
+      new THREE.CylinderGeometry(0.155, 0.138, 0.31, 16),
+      new THREE.Vector3(0, -0.155, 0),
+      new THREE.Vector3(1, 1, 0.94),
+      false
+    );
+
+    const elbow = new THREE.Group();
+    elbow.rotation.order = 'YXZ';
+    elbow.position.set(0, -0.29, 0);
+    shoulder.add(elbow);
+
+    addFurLayers(
+      elbow,
+      new THREE.SphereGeometry(0.138, 14, 12),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(1, 1, 0.95),
+      false
+    );
+    addFurLayers(
+      elbow,
+      new THREE.CylinderGeometry(0.132, 0.120, 0.25, 16),
+      new THREE.Vector3(0, -0.125, 0),
+      new THREE.Vector3(1, 1, 0.94),
+      false
+    );
+
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.25, 0.02);
+    elbow.add(hand);
+
+    addFurLayers(
+      hand,
+      new THREE.SphereGeometry(0.130, 16, 12),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(1.06, 0.84, 1.18),
+      true
+    );
+
+    jollyRoot.add(shoulder);
+    return { shoulder, elbow, hand };
   }
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
+  const leftArm = makeArticulatedArm(-1);
+  const rightArm = makeArticulatedArm(1);
 
-  // White/Silver Headphones (Image 1 laptop work scene & Study Buddy)
+  // Non-Clipping White/Silver Headphones (placed cleanly outside plush hood x=+-0.67)
   const hpGroup = new THREE.Group();
   hpGroup.visible = false;
   jollyRoot.add(hpGroup);
 
   const hpBandMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.25, clearcoat: 0.6 });
-  const hpBand = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.052, 16, 40, Math.PI), hpBandMat);
-  hpBand.position.set(0, 0.56, 0.08);
+  const hpCushionMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+  const hpBand = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.048, 14, 36, Math.PI), hpBandMat);
+  hpBand.position.set(0, 0.54, 0.08);
   hpGroup.add(hpBand);
 
-  const hpLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.13, 24), hpBandMat);
-  hpLeft.rotation.z = Math.PI / 2;
-  hpLeft.position.set(-0.64, 0.52, 0.08);
-  hpGroup.add(hpLeft);
+  [-1, 1].forEach((side) => {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.11, 22), hpBandMat);
+    cup.rotation.z = Math.PI / 2;
+    cup.position.set(side * 0.67, 0.50, 0.08);
+    cup.castShadow = true;
+    hpGroup.add(cup);
 
-  const hpRight = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.13, 24), hpBandMat);
-  hpRight.rotation.z = Math.PI / 2;
-  hpRight.position.set(0.64, 0.52, 0.08);
-  hpGroup.add(hpRight);
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.04, 20), hpCushionMat);
+    cushion.rotation.z = Math.PI / 2;
+    cushion.position.set(side * 0.61, 0.50, 0.08);
+    hpGroup.add(cushion);
+  });
 
-  // 1. Sleek Silver Laptop (positioned cleanly outside belly z=0.55 so keyboard & lid are 100% visible!)
+  // 1. Detailed Silver Laptop (Textured Keys + Trackpad + Glowing UI Screen)
   const laptopGroup = new THREE.Group();
-  laptopGroup.position.set(0, -0.22, 0.76);
-  laptopGroup.rotation.y = 0;
+  laptopGroup.position.set(0, -0.23, 0.65);
   laptopGroup.scale.set(0, 0, 0);
   jollyRoot.add(laptopGroup);
 
-  const alumMat = new THREE.MeshPhysicalMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.75 });
-  const keyMat = new THREE.MeshStandardMaterial({ color: 0x1e222d, roughness: 0.7 });
-  const screenGlowMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd });
+  const alumMat = new THREE.MeshPhysicalMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.72 });
+  const keyMat = new THREE.MeshStandardMaterial({ map: keyTex, roughness: 0.75 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.45 });
+  const screenGlowMat = new THREE.MeshBasicMaterial({ map: screenTex });
 
-  const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.028, 0.44), alumMat);
+  const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.028, 0.44), alumMat);
+  lapBase.castShadow = true;
   laptopGroup.add(lapBase);
 
-  const lapKeys = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.008, 0.24), keyMat);
+  const lapKeys = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.008, 0.22), keyMat);
   lapKeys.position.set(0, 0.016, -0.02);
   laptopGroup.add(lapKeys);
 
-  // Hinge on the far (+Z) edge away from Jolly so screen & keyboard face Jolly!
+  const lapTrackpad = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.004, 0.11), padMat);
+  lapTrackpad.position.set(0, 0.015, -0.16);
+  laptopGroup.add(lapTrackpad);
+
   const lapLidPivot = new THREE.Group();
   lapLidPivot.position.set(0, 0.014, 0.21);
   lapLidPivot.rotation.x = 0.26;
   laptopGroup.add(lapLidPivot);
 
-  const lapLid = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.022), alumMat);
+  const lapLid = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.44, 0.022), alumMat);
   lapLid.position.set(0, 0.22, 0);
+  lapLid.castShadow = true;
   lapLidPivot.add(lapLid);
 
-  const lapScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.38), screenGlowMat);
+  const lapScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.38), screenGlowMat);
   lapScreen.position.set(0, 0.22, -0.014);
   lapScreen.rotation.y = Math.PI;
   lapLidPivot.add(lapScreen);
 
-  // 2. Steaming Coffee / Chai Mug — parented DIRECTLY inside rightArm at hand tip!
+  // 2. Steaming Coffee / Chai Mug (Wispy Elliptical Steam)
   const coffeeGroup = new THREE.Group();
-  coffeeGroup.position.set(0.0, -0.30, 0.04);
   coffeeGroup.scale.set(0, 0, 0);
-  rightArm.add(coffeeGroup);
+  jollyRoot.add(coffeeGroup);
 
   const mugMat = new THREE.MeshPhysicalMaterial({ color: 0xff704d, roughness: 0.28, clearcoat: 0.8 });
   const mugLiquidMat = new THREE.MeshStandardMaterial({ color: 0x3e2214, roughness: 0.2 });
-  const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.19, 24), mugMat);
+  const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.10, 0.18, 22), mugMat);
+  mugBody.castShadow = true;
   coffeeGroup.add(mugBody);
-  const mugLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.02, 24), mugLiquidMat);
-  mugLiquid.position.y = 0.085;
+  const mugLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.02, 20), mugLiquidMat);
+  mugLiquid.position.y = 0.082;
   coffeeGroup.add(mugLiquid);
-  const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 12, 20, Math.PI), mugMat);
+  const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 12, 20, Math.PI), mugMat);
   mugHandle.rotation.z = -Math.PI / 2;
-  mugHandle.position.set(0.12, 0, 0);
+  mugHandle.position.set(0.11, 0, 0);
   coffeeGroup.add(mugHandle);
 
   const steamPuffs = [];
   for (let i = 0; i < 3; i++) {
-    const puff = new THREE.Mesh(
-      new THREE.SphereGeometry(0.030, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })
-    );
-    puff.userData = { offset: i * 0.33 };
+    const puffMat = new THREE.MeshBasicMaterial({ color: 0xfffaf6, transparent: true, opacity: 0.38 });
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), puffMat);
+    puff.scale.set(1.0, 1.8, 0.6);
+    puff.userData = { offset: i * 0.33, mat: puffMat };
     coffeeGroup.add(puff);
     steamPuffs.push(puff);
   }
@@ -504,18 +695,119 @@
     napOrbs.push(orb);
   }
 
-  // Touch & Drag 3D interaction
+  // 4. Open Pastel Hardcover Book
+  const bookGroup = new THREE.Group();
+  bookGroup.position.set(0, 0.02, 0.56);
+  bookGroup.rotation.x = 0.52;
+  bookGroup.scale.set(0, 0, 0);
+  jollyRoot.add(bookGroup);
+
+  const bookCoverMat = new THREE.MeshStandardMaterial({ color: 0xe66e65, roughness: 0.55 });
+  const bookPageMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.85 });
+  const bookLineMat = new THREE.MeshBasicMaterial({ color: 0xc4b5b2 });
+
+  const leftCover = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.014, 0.36), bookCoverMat);
+  leftCover.position.set(-0.148, -0.016, 0);
+  leftCover.rotation.z = -0.22;
+  leftCover.castShadow = true;
+  bookGroup.add(leftCover);
+
+  const rightCover = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.014, 0.36), bookCoverMat);
+  rightCover.position.set(0.148, -0.016, 0);
+  rightCover.rotation.z = 0.22;
+  rightCover.castShadow = true;
+  bookGroup.add(rightCover);
+
+  const leftPage = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.022, 0.33), bookPageMat);
+  leftPage.position.set(-0.142, 0.002, 0);
+  leftPage.rotation.z = -0.22;
+  bookGroup.add(leftPage);
+
+  const rightPage = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.022, 0.33), bookPageMat);
+  rightPage.position.set(0.142, 0.002, 0);
+  rightPage.rotation.z = 0.22;
+  bookGroup.add(rightPage);
+
+  for (let r = 0; r < 4; r++) {
+    const zOff = -0.09 + r * 0.06;
+    const lLine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.004, 0.014), bookLineMat);
+    lLine.position.set(-0.14, 0.016, zOff);
+    lLine.rotation.z = -0.22;
+    bookGroup.add(lLine);
+
+    const rLine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.004, 0.014), bookLineMat);
+    rLine.position.set(0.14, 0.016, zOff);
+    rLine.rotation.z = 0.22;
+    bookGroup.add(rLine);
+  }
+
+  const bookSpine = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.026, 0.365), bookCoverMat);
+  bookSpine.position.set(0, -0.026, 0);
+  bookGroup.add(bookSpine);
+
+  // 5. Floating Music Notes
+  const musicGroup = new THREE.Group();
+  musicGroup.scale.set(0, 0, 0);
+  jollyRoot.add(musicGroup);
+  const noteColors = [0xff8a7a, 0xa78bfa, 0xfbbf24];
+  const musicNotes = [];
+  for (let i = 0; i < 3; i++) {
+    const note = new THREE.Group();
+    const nMat = new THREE.MeshBasicMaterial({ color: noteColors[i], transparent: true, opacity: 0.9 });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), nMat);
+    head.scale.set(1.2, 0.9, 0.6);
+    note.add(head);
+    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.11, 0.012), nMat);
+    stem.position.set(0.032, 0.055, 0);
+    note.add(stem);
+    note.userData = { idx: i, mat: nMat };
+    musicGroup.add(note);
+    musicNotes.push(note);
+  }
+
+  // 6. Floating Warm Hearts
+  const heartGroup = new THREE.Group();
+  heartGroup.scale.set(0, 0, 0);
+  jollyRoot.add(heartGroup);
+  const heartMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.9 });
+  const hearts = [];
+  for (let i = 0; i < 3; i++) {
+    const h = new THREE.Group();
+    const lLobe = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), heartMat);
+    lLobe.position.set(-0.020, 0.015, 0);
+    h.add(lLobe);
+    const rLobe = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), heartMat);
+    rLobe.position.set(0.020, 0.015, 0);
+    h.add(rLobe);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.065, 10), heartMat);
+    tip.rotation.z = Math.PI;
+    tip.position.set(0, -0.020, 0);
+    h.add(tip);
+    h.userData = { idx: i };
+    heartGroup.add(h);
+    hearts.push(h);
+  }
+
+  // Touch & Drag 3D + Pointer Gaze Follow + Tap Wink
   let pointerDown = false;
   let lastPx = 0;
   let lastPy = 0;
+
+  function updatePointerGaze(clientX, clientY) {
+    const nx = (clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    const ny = (clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+    state.targetGazeX = Math.max(-0.18, Math.min(0.18, nx * 0.16));
+    state.targetGazeY = Math.max(-0.10, Math.min(0.10, -ny * 0.10));
+    state.gazeTimer = 0;
+  }
 
   renderer.domElement.addEventListener('pointerdown', (e) => {
     pointerDown = true;
     lastPx = e.clientX;
     lastPy = e.clientY;
     state.pokeBounce = 1.0;
-    state.idleAction = 'flex';
-    state.idleActionTime = 0;
+    state.pokeWink = 0.85;
+    updatePointerGaze(e.clientX, e.clientY);
   });
 
   window.addEventListener('pointermove', (e) => {
@@ -526,18 +818,31 @@
     lastPy = e.clientY;
     state.dragY = Math.max(-0.5, Math.min(0.5, state.dragY + dx * 0.008));
     state.dragX = Math.max(-0.3, Math.min(0.3, state.dragX + dy * 0.006));
+    updatePointerGaze(e.clientX, e.clientY);
   });
 
   window.addEventListener('pointerup', () => { pointerDown = false; });
 
-  window.updateKikiState = function (mood, isListening, isSpeaking, voiceAmp, micAmp, mode) {
+  window.updateKikiState = function (mood, isListening, isSpeaking, voiceAmp, micAmp, mode, reaction, reactionSeq) {
     if (mood && MOOD_SUIT[mood]) state.mood = mood;
     state.isListening = !!isListening;
     state.isSpeaking = !!isSpeaking;
     state.voiceAmp = Math.max(0, Math.min(1, Number(voiceAmp) || 0));
     state.micAmp = Math.max(0, Math.min(1, Number(micAmp) || 0));
     state.mode = mode || 'CHITCHAT';
-    if (state.isListening || state.isSpeaking) {
+
+    const nextSeq = Number(reactionSeq) || 0;
+    if (reaction && nextSeq !== state.liveReactionSeq) {
+      state.liveReactionSeq = nextSeq;
+      state.liveReaction = reaction;
+      state.liveReactionTime = 0;
+      if (reaction !== 'none') {
+        state.idleAction = reaction;
+        state.idleActionTime = 0;
+      }
+    }
+
+    if ((state.isListening || state.isSpeaking) && state.liveReaction === 'none') {
       state.idleAction = 'none';
       state.idleTimer = 0;
     }
@@ -551,7 +856,24 @@
 
   let lastTime = performance.now();
   let smoothVoice = 0;
+  let smoothOpen = 0;
+  let smoothWidth = 1.0;
+
+  // Spring-damper state for organic secondary follow-through
+  let springY = 0, velY = 0;
+  let springPitch = 0, velPitch = 0;
+  let springYaw = 0, velYaw = 0;
+
   const targetSuit = new THREE.Color();
+  const handWorldPos = new THREE.Vector3();
+  const leftHandWorldPos = new THREE.Vector3();
+
+  function stepSpring(val, vel, target, stiffness, damping, dt) {
+    const force = (target - val) * stiffness;
+    vel = (vel + force * dt) * Math.exp(-damping * dt);
+    val += vel * dt;
+    return [val, vel];
+  }
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -561,15 +883,23 @@
 
     targetSuit.setHex(MOOD_SUIT[state.mood] || MOOD_SUIT.happy);
     suitMat.color.lerp(targetSuit, 0.08);
+    furShellMat.color.copy(suitMat.color);
 
-    const targetVoice = state.isSpeaking ? Math.max(0.18, state.voiceAmp) : 0;
-    smoothVoice += (targetVoice - smoothVoice) * 0.38;
+    const rawTarget = (state.isSpeaking && state.voiceAmp > 0.04) ? state.voiceAmp : 0;
+    const rate = rawTarget > smoothVoice ? 0.54 : 0.24;
+    smoothVoice += (rawTarget - smoothVoice) * rate;
 
     if (!pointerDown) {
-      state.dragX *= 0.92;
-      state.dragY *= 0.92;
+      state.dragX *= 0.90;
+      state.dragY *= 0.90;
     }
-    state.pokeBounce *= 0.88;
+    if (state.pokeBounce > 0.01) {
+      velY += state.pokeBounce * 0.25;
+      state.pokeBounce *= 0.72;
+    } else {
+      state.pokeBounce = 0;
+    }
+    state.pokeWink = Math.max(0, state.pokeWink - dt);
 
     state.blinkTimer += dt;
     if (!state.isBlinking && state.blinkTimer > 3.2) {
@@ -581,20 +911,29 @@
     }
 
     state.gazeTimer += dt;
-    if (state.gazeTimer > 2.4) {
+    if (state.gazeTimer > 2.4 && !pointerDown) {
       state.gazeTimer = 0;
-      state.targetGazeX = state.isListening ? 0 : (Math.random() - 0.5) * 0.12;
-      state.targetGazeY = state.isListening ? 0.02 : (Math.random() - 0.5) * 0.06;
+      state.targetGazeX = state.isListening ? 0 : (Math.random() - 0.5) * 0.10;
+      state.targetGazeY = state.isListening ? 0.02 : (Math.random() - 0.5) * 0.05;
     }
-    state.gazeX += (state.targetGazeX - state.gazeX) * 0.06;
-    state.gazeY += (state.targetGazeY - state.gazeY) * 0.06;
+    state.gazeX += (state.targetGazeX - state.gazeX) * 0.08;
+    state.gazeY += (state.targetGazeY - state.gazeY) * 0.08;
 
-    // Idle Sequence: Flex (Image 5!) -> Wave -> Work on Laptop (Image 1!) -> Coffee Sip -> Nap
     const IDLE_SEQ = state.mode === 'STUDY_BUDDY'
-      ? ['work', 'coffee', 'flex', 'nap']
-      : ['flex', 'wave', 'work', 'coffee', 'nap'];
+      ? ['work', 'book', 'coffee', 'music', 'nap']
+      : ['coffee', 'music', 'work', 'book', 'hearts', 'wave', 'flex', 'nap'];
 
-    if (!state.isListening && !state.isSpeaking && !pointerDown) {
+    if (state.liveReaction !== 'none') {
+      state.liveReactionTime += dt;
+      state.idleAction = state.liveReaction;
+      state.idleActionTime = state.liveReactionTime;
+      const liveDur = (state.liveReaction === 'laugh' || state.liveReaction === 'wave' || state.liveReaction === 'flex' || state.liveReaction === 'hearts') ? 4.5 : 8.5;
+      if (state.liveReactionTime > liveDur) {
+        state.liveReaction = 'none';
+        state.liveReactionTime = 0;
+        state.idleAction = 'none';
+      }
+    } else if (!state.isListening && !state.isSpeaking && !pointerDown) {
       if (state.idleAction === 'none') {
         state.idleTimer += dt;
         if (state.idleTimer > 3.2) {
@@ -616,78 +955,183 @@
       state.idleTimer = 0;
     }
 
-    // Headphones on in STUDY_BUDDY or 'work' laptop scene (clean seamless plush fur!)
-    const isWorking = state.mode === 'STUDY_BUDDY' || state.idleAction === 'work';
+    const isWorking = state.mode === 'STUDY_BUDDY' || state.idleAction === 'work' || state.idleAction === 'music';
     hpGroup.visible = isWorking;
 
-    const speedMult = state.mood === 'excited' ? 2.2 : 1.0;
-    let bob = Math.sin(t * 2.0 * speedMult) * 0.03 + smoothVoice * 0.04 + state.pokeBounce * 0.09;
-    let tiltZ = Math.sin(t * 1.1) * 0.025;
-    let tiltX = Math.sin(t * 0.8) * 0.018;
-    let yaw = 0;
+    const speedMult = state.mood === 'excited' ? 2.1 : 1.0;
+    let targetBob = Math.sin(t * 2.0 * speedMult) * 0.028 + smoothVoice * 0.032;
+    let tiltZ = Math.sin(t * 1.1) * 0.022;
+    let targetPitch = Math.sin(t * 0.8) * 0.015;
+    let targetYaw = 0;
 
     let sipCycle = 0;
-    if (state.idleAction === 'flex') {
-      bob += Math.abs(Math.sin(t * 3.5)) * 0.04;
+    if (state.idleAction === 'laugh') {
+      targetBob = Math.abs(Math.sin(t * 14.0)) * 0.068;
+      tiltZ = Math.sin(t * 10.0) * 0.08;
+      targetPitch = -0.10 + Math.sin(t * 14.0) * 0.05;
+    } else if (state.idleAction === 'flex') {
+      targetBob += Math.abs(Math.sin(t * 3.5)) * 0.04;
     } else if (state.idleAction === 'wave') {
       tiltZ = -0.05;
     } else if (state.idleAction === 'work') {
-      tiltX = 0.06;
-      yaw = 0.34; // Exact Image 1 3/4 view!
+      targetPitch = 0.05;
+      targetYaw = 0.34;
     } else if (state.idleAction === 'coffee') {
-      sipCycle = Math.max(0, Math.sin(state.idleActionTime * 1.3));
-      tiltZ = 0.03 * sipCycle;
-      tiltX = sipCycle * 0.10;
+      const rawSip = Math.max(0, Math.sin(state.idleActionTime * 1.45 - 0.35));
+      sipCycle = Math.pow(rawSip, 1.4);
+      tiltZ = 0.05 * sipCycle;
+      targetPitch = 0.14 * sipCycle;
+      targetYaw = -0.14 * sipCycle;
+    } else if (state.idleAction === 'music') {
+      targetBob = Math.abs(Math.sin(t * 6.4)) * 0.055;
+      tiltZ = Math.sin(t * 3.2) * 0.09;
+      targetYaw = Math.sin(t * 1.6) * 0.14;
+    } else if (state.idleAction === 'book') {
+      targetPitch = 0.12;
+      targetYaw = 0.20;
+      targetBob = Math.sin(t * 1.6) * 0.015;
+    } else if (state.idleAction === 'hearts') {
+      tiltZ = Math.sin(t * 4.2) * 0.07;
+      targetBob = Math.abs(Math.sin(t * 4.2)) * 0.035;
     } else if (state.idleAction === 'nap') {
-      tiltX = 0.14 + Math.sin(t * 1.1) * 0.03;
+      targetPitch = 0.14 + Math.sin(t * 1.1) * 0.03;
       tiltZ = 0.08;
-      bob = Math.sin(t * 1.2) * 0.02;
+      targetBob = Math.sin(t * 1.2) * 0.02;
     }
 
-    jollyRoot.position.y = -0.06 + bob;
-    const shadowScale = 1.0 - bob * 0.65;
+    // Spring-damper physics for organic follow-through & squash
+    [springY, velY] = stepSpring(springY, velY, targetBob, 140, 12, dt);
+    [springPitch, velPitch] = stepSpring(springPitch, velPitch, targetPitch + state.dragX, 110, 11, dt);
+    [springYaw, velYaw] = stepSpring(springYaw, velYaw, targetYaw + state.dragY + state.gazeX * 0.35, 110, 11, dt);
+
+    jollyRoot.position.y = -0.06 + springY;
+    const shadowScale = 1.0 - springY * 0.65;
     floorShadow.scale.set(shadowScale, shadowScale, 1);
-    const stretch = 1 + state.pokeBounce * 0.06 + smoothVoice * 0.025;
-    jollyRoot.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+    const stretch = 1 + velY * 0.18 + smoothVoice * 0.018;
+    jollyRoot.scale.set(1 / Math.sqrt(Math.max(0.85, stretch)), Math.max(0.88, Math.min(1.12, stretch)), 1 / Math.sqrt(Math.max(0.85, stretch)));
 
-    jollyRoot.rotation.z = tiltZ - state.dragY * 0.25;
-    jollyRoot.rotation.x = tiltX + state.dragX;
-    jollyRoot.rotation.y = yaw + state.dragY + state.gazeX * 0.35;
+    jollyRoot.rotation.z = tiltZ - state.dragY * 0.22;
+    jollyRoot.rotation.x = springPitch;
+    jollyRoot.rotation.y = springYaw;
 
-    // Arm poses (YXZ order: X swings forward, Y swings inward toward keyboard/mouth!)
-    if (state.idleAction === 'flex') {
-      leftArm.rotation.set(-0.20, 0, -1.95 + Math.sin(t * 5.0) * 0.08);
-      rightArm.rotation.set(-0.20, 0, 1.95 - Math.sin(t * 5.0) * 0.08);
+    // Articulated Arm Kinematics
+    if (state.idleAction === 'laugh') {
+      const chuckle = Math.sin(t * 14.0);
+      leftArm.shoulder.rotation.set(-0.32 + chuckle * 0.14, 0.25, -0.75 - chuckle * 0.18);
+      leftArm.elbow.rotation.set(-0.75 - chuckle * 0.15, 0.25, 0.25);
+      rightArm.shoulder.rotation.set(-0.32 - chuckle * 0.14, -0.25, 0.75 + chuckle * 0.18);
+      rightArm.elbow.rotation.set(-0.75 + chuckle * 0.15, -0.25, -0.25);
+    } else if (state.idleAction === 'flex') {
+      leftArm.shoulder.rotation.set(-0.20, 0, -1.35 + Math.sin(t * 5.0) * 0.06);
+      leftArm.elbow.rotation.set(-0.45, 0, -0.55 + Math.sin(t * 5.0) * 0.08);
+      rightArm.shoulder.rotation.set(-0.20, 0, 1.35 - Math.sin(t * 5.0) * 0.06);
+      rightArm.elbow.rotation.set(-0.45, 0, 0.55 - Math.sin(t * 5.0) * 0.08);
     } else if (state.idleAction === 'wave') {
-      rightArm.rotation.set(-0.18, 0, 1.95 + Math.sin(t * 6.5) * 0.24);
-      leftArm.rotation.set(0, 0, -0.12 + Math.sin(t * 2.0) * 0.04);
+      rightArm.shoulder.rotation.set(-0.22, 0, 1.65);
+      rightArm.elbow.rotation.set(-0.35, 0, 0.25 + Math.sin(t * 7.2) * 0.36);
+      leftArm.shoulder.rotation.set(-0.08, 0, -0.14 + Math.sin(t * 2.0) * 0.03);
+      leftArm.elbow.rotation.set(-0.22, 0, 0.06);
     } else if (state.idleAction === 'work') {
-      // Hands reach forward onto the laptop keyboard at z=0.76!
-      leftArm.rotation.set(-1.36 + Math.sin(t * 12.0) * 0.08, 0.42, 0);
-      rightArm.rotation.set(-1.36 + Math.cos(t * 12.0) * 0.08, -0.42, 0);
+      const leftTap = Math.max(0, Math.sin(t * 14.0));
+      const rightTap = Math.max(0, Math.sin(t * 14.0 + Math.PI));
+      const leftDrift = Math.sin(t * 3.1) * 0.08;
+      const rightDrift = Math.cos(t * 2.7) * 0.08;
+
+      leftArm.shoulder.rotation.set(-0.80, 0.48 + leftDrift, -0.08);
+      leftArm.elbow.rotation.set(-0.64 - leftTap * 0.14, 0.20, 0.06);
+
+      rightArm.shoulder.rotation.set(-0.80, -0.48 + rightDrift, 0.08);
+      rightArm.elbow.rotation.set(-0.64 - rightTap * 0.14, -0.20, -0.06);
     } else if (state.idleAction === 'coffee') {
-      // Right hand lifts mug smoothly forward (-X) and inward (-Y) straight to mouth!
-      rightArm.rotation.set(-1.18 - sipCycle * 0.48, -0.72 - sipCycle * 0.20, 0);
-      leftArm.rotation.set(0, 0, -0.12);
+      rightArm.shoulder.rotation.set(-0.92 - sipCycle * 0.66, -0.34 - sipCycle * 0.28, 0.12 + sipCycle * 0.13);
+      rightArm.elbow.rotation.set(-1.12 + sipCycle * 0.20, -0.26 - sipCycle * 0.09, 0);
+      leftArm.shoulder.rotation.set(-0.10, 0, -0.26);
+      leftArm.elbow.rotation.set(-0.22, 0, 0.08);
+    } else if (state.idleAction === 'music') {
+      const groove = Math.sin(t * 6.4);
+      leftArm.shoulder.rotation.set(-0.45 + groove * 0.22, 0.15, -0.55 - groove * 0.15);
+      leftArm.elbow.rotation.set(-0.75 - groove * 0.25, 0, 0.25);
+      rightArm.shoulder.rotation.set(-0.45 - groove * 0.22, -0.15, 0.55 - groove * 0.15);
+      rightArm.elbow.rotation.set(-0.75 + groove * 0.25, 0, -0.25);
+    } else if (state.idleAction === 'book') {
+      leftArm.shoulder.rotation.set(-1.12, 0.56, -0.06);
+      leftArm.elbow.rotation.set(-0.78, 0.24, 0);
+      rightArm.shoulder.rotation.set(-1.12, -0.56, 0.06);
+      rightArm.elbow.rotation.set(-0.78, -0.24, 0);
+    } else if (state.idleAction === 'hearts') {
+      leftArm.shoulder.rotation.set(-0.35, 0.25, -0.52);
+      leftArm.elbow.rotation.set(-0.75, 0.25, 0.18);
+      rightArm.shoulder.rotation.set(-0.35, -0.25, 0.52);
+      rightArm.elbow.rotation.set(-0.75, -0.25, -0.18);
     } else {
-      leftArm.rotation.set(-smoothVoice * 0.22, 0, -0.12 - smoothVoice * 0.20);
-      rightArm.rotation.set(-smoothVoice * 0.22, 0, 0.12 + smoothVoice * 0.20);
+      leftArm.shoulder.rotation.set(-0.10 - smoothVoice * 0.20, 0, -0.28 - smoothVoice * 0.16);
+      leftArm.elbow.rotation.set(-0.22 - smoothVoice * 0.18, 0, 0.10);
+      rightArm.shoulder.rotation.set(-0.10 - smoothVoice * 0.20, 0, 0.28 + smoothVoice * 0.16);
+      rightArm.elbow.rotation.set(-0.22 - smoothVoice * 0.18, 0, -0.10);
     }
 
-    // Props
+    // Props with Smooth Slide-In Motion (instead of static pop-in)
     const lapTarget = state.idleAction === 'work' ? 1 : 0;
     const ls = laptopGroup.scale.x + (lapTarget - laptopGroup.scale.x) * 0.16;
     laptopGroup.scale.set(ls, ls, ls);
+    laptopGroup.position.y = -0.23 - (1 - ls) * 0.18;
 
     const coffeeTarget = state.idleAction === 'coffee' ? 1 : 0;
     const cs = coffeeGroup.scale.x + (coffeeTarget - coffeeGroup.scale.x) * 0.18;
     coffeeGroup.scale.set(cs, cs, cs);
-    // Keep mug upright relative to world and tilt slightly back toward Jolly's mouth on sip
-    coffeeGroup.rotation.set(-rightArm.rotation.x - sipCycle * 0.22, -rightArm.rotation.y, 0);
+    if (cs > 0.01) {
+      jollyRoot.updateMatrixWorld(true);
+      rightArm.hand.getWorldPosition(handWorldPos);
+      jollyRoot.worldToLocal(handWorldPos);
+      const slide = 1 - cs;
+      coffeeGroup.position.set(
+        handWorldPos.x - 0.10 + slide * 0.24,
+        handWorldPos.y + 0.05 - slide * 0.20,
+        handWorldPos.z + 0.12 - slide * 0.08
+      );
+      coffeeGroup.rotation.set(-sipCycle * 0.42, -0.20, -slide * 0.25);
+    }
     steamPuffs.forEach((puff) => {
-      const phase = ((t * 0.7 + puff.userData.offset) % 1.0);
-      puff.position.set(Math.sin(phase * 6) * 0.03, 0.12 + phase * 0.24, 0);
-      puff.material.opacity = (1 - phase) * 0.55 * cs;
+      const phase = ((t * 0.65 + puff.userData.offset) % 1.0);
+      puff.position.set(Math.sin(phase * 5.5) * 0.03, 0.11 + phase * 0.24, 0);
+      puff.rotation.z = Math.sin(phase * 4) * 0.35;
+      puff.userData.mat.opacity = Math.sin(phase * Math.PI) * 0.42 * cs;
+    });
+
+    const bookTarget = state.idleAction === 'book' ? 1 : 0;
+    const bs = bookGroup.scale.x + (bookTarget - bookGroup.scale.x) * 0.18;
+    bookGroup.scale.set(bs, bs, bs);
+    if (bs > 0.01) {
+      jollyRoot.updateMatrixWorld(true);
+      leftArm.hand.getWorldPosition(leftHandWorldPos);
+      rightArm.hand.getWorldPosition(handWorldPos);
+      jollyRoot.worldToLocal(leftHandWorldPos);
+      jollyRoot.worldToLocal(handWorldPos);
+      bookGroup.position.set(
+        (leftHandWorldPos.x + handWorldPos.x) * 0.5,
+        (leftHandWorldPos.y + handWorldPos.y) * 0.5 + 0.04 - (1 - bs) * 0.12,
+        (leftHandWorldPos.z + handWorldPos.z) * 0.5 + 0.08
+      );
+    }
+
+    const musicTarget = state.idleAction === 'music' ? 1 : 0;
+    const ms = musicGroup.scale.x + (musicTarget - musicGroup.scale.x) * 0.18;
+    musicGroup.scale.set(ms, ms, ms);
+    musicNotes.forEach((note) => {
+      const phase = ((t * 0.55 + note.userData.idx * 0.33) % 1.0);
+      const side = note.userData.idx % 2 === 0 ? -1 : 1;
+      note.position.set(side * (0.48 + Math.sin(phase * 5) * 0.08), 0.45 + phase * 0.65, 0.25);
+      note.rotation.z = Math.sin(t * 4 + note.userData.idx) * 0.18;
+      note.userData.mat.opacity = (1 - phase) * 0.9 * ms;
+    });
+
+    const heartTarget = state.idleAction === 'hearts' ? 1 : 0;
+    const hs = heartGroup.scale.x + (heartTarget - heartGroup.scale.x) * 0.18;
+    heartGroup.scale.set(hs, hs, hs);
+    hearts.forEach((h) => {
+      const phase = ((t * 0.52 + h.userData.idx * 0.33) % 1.0);
+      h.position.set((h.userData.idx - 1) * 0.26 + Math.sin(phase * 6) * 0.06, 0.52 + phase * 0.62, 0.32);
+      h.scale.setScalar((0.7 + phase * 0.5) * hs);
     });
 
     const napTarget = state.idleAction === 'nap' ? 1 : 0;
@@ -699,12 +1143,13 @@
       orb.material.opacity = (1 - phase) * 0.8 * ns;
     });
 
-    // Eyes
-    if (state.idleAction === 'work') {
-      leftEye.eyePivot.rotation.y = -0.08;
-      rightEye.eyePivot.rotation.y = -0.08;
-      leftEye.eyePivot.rotation.x = 0.14;
-      rightEye.eyePivot.rotation.x = 0.14;
+    // Eyes + ^ ^ Happy Crescents + Eyebrows + Dynamic Blush
+    if (state.idleAction === 'work' || state.idleAction === 'book') {
+      const scanX = state.idleAction === 'book' ? Math.sin(t * 2.2) * 0.10 : -0.08;
+      leftEye.eyePivot.rotation.y = scanX;
+      rightEye.eyePivot.rotation.y = scanX;
+      leftEye.eyePivot.rotation.x = 0.18;
+      rightEye.eyePivot.rotation.x = 0.18;
     } else {
       leftEye.eyePivot.rotation.y = state.gazeX;
       rightEye.eyePivot.rotation.y = state.gazeX;
@@ -714,22 +1159,85 @@
 
     const isCozySip = state.idleAction === 'coffee' && sipCycle > 0.55;
     const isNapping = state.idleAction === 'nap';
-    const blinkAngle = (state.isBlinking || isCozySip || isNapping)
-      ? 0.15
-      : (state.mood === 'sleepy' ? -0.35 : -1.35);
+    const isLaughing = state.idleAction === 'laugh';
+    const showCrescent = isLaughing || state.idleAction === 'hearts' || state.idleAction === 'flex';
+
+    leftEye.beadGroup.visible = !showCrescent;
+    rightEye.beadGroup.visible = !showCrescent;
+    leftEye.crescent.visible = showCrescent;
+    rightEye.crescent.visible = showCrescent;
+
+    const blinkAngle = (state.isBlinking || isCozySip || isNapping) ? 0.15 : (state.mood === 'sleepy' ? -0.35 : -1.35);
     leftEye.eyelid.rotation.x += (blinkAngle - leftEye.eyelid.rotation.x) * 0.35;
-    const rightAngle = state.mood === 'playful' ? 0.05 : blinkAngle;
+    const rightAngle = (state.mood === 'playful' || state.pokeWink > 0.1) ? 0.05 : blinkAngle;
     rightEye.eyelid.rotation.x += (rightAngle - rightEye.eyelid.rotation.x) * 0.35;
 
-    // Mouth lip-sync (plus cute open grin during flex pose like Image 5!)
-    if (smoothVoice > 0.05 || state.idleAction === 'flex') {
-      const amp = smoothVoice > 0.05 ? smoothVoice : 0.45;
-      closedSmile.visible = false;
-      openMouthGroup.visible = true;
-      openMouthGroup.scale.set(1.0 + amp * 0.25, 0.45 + amp * 0.95, 1.0);
+    // Eyebrow acting per mood/action
+    let lBrowY = 0.585, rBrowY = 0.585, lBrowZ = Math.PI * 0.175, rBrowZ = Math.PI * 0.175;
+    if (showCrescent || state.mood === 'excited') {
+      lBrowY = 0.605; rBrowY = 0.605;
+    } else if (state.mood === 'thinking') {
+      lBrowY = 0.578; rBrowY = 0.608; lBrowZ = Math.PI * 0.14; rBrowZ = Math.PI * 0.22;
+    } else if (state.mood === 'comforting') {
+      lBrowY = 0.592; rBrowY = 0.592; lBrowZ = Math.PI * 0.26; rBrowZ = Math.PI * 0.09;
+    } else if (state.mood === 'playful' || state.pokeWink > 0.1) {
+      lBrowY = 0.604; rBrowY = 0.576;
+    } else if (state.mood === 'sleepy' || isNapping) {
+      lBrowY = 0.568; rBrowY = 0.568;
+    }
+    leftBrow.position.y += (lBrowY - leftBrow.position.y) * 0.22;
+    rightBrow.position.y += (rBrowY - rightBrow.position.y) * 0.22;
+    leftBrow.rotation.z += (lBrowZ - leftBrow.rotation.z) * 0.22;
+    rightBrow.rotation.z += (rBrowZ - rightBrow.rotation.z) * 0.22;
+
+    // Dynamic blush cheeks
+    const targetBlush = (showCrescent || isCozySip || state.mood === 'playful') ? 0.72 : 0.40;
+    cheekMat.opacity += (targetBlush - cheekMat.opacity) * 0.15;
+    const cheekBoost = showCrescent ? 1.12 : 1.0;
+    leftCheek.scale.set(1.25 * cheekBoost, 0.75 * cheekBoost, 0.30);
+    rightCheek.scale.set(1.25 * cheekBoost, 0.75 * cheekBoost, 0.30);
+
+    // Sculpted Mouth Lip-Sync
+    let targetOpen = 0;
+    let targetWidth = 1.0;
+
+    if (smoothVoice > 0.04) {
+      const syll = Math.sin(t * 19.5 + Math.sin(t * 6.2) * 1.4);
+      const beat = syll > -0.45 ? (0.45 + 0.55 * (syll + 0.45) / 1.45) : 0.08;
+      const vowel = Math.sin(t * 7.8);
+      targetOpen = Math.min(1.0, smoothVoice * 1.18 * beat);
+      targetWidth = 0.88 + vowel * 0.22 + targetOpen * 0.08;
+    } else if (state.idleAction === 'laugh') {
+      targetOpen = 0.62 + Math.abs(Math.sin(t * 14.0)) * 0.34;
+      targetWidth = 1.18;
+    } else if (state.idleAction === 'flex') {
+      targetOpen = 0.52;
+      targetWidth = 1.12;
+    } else if (isCozySip) {
+      targetOpen = 0;
+      targetWidth = 0.92;
+    }
+
+    smoothOpen += (targetOpen - smoothOpen) * (targetOpen > smoothOpen ? 0.54 : 0.30);
+    smoothWidth += (targetWidth - smoothWidth) * 0.36;
+
+    if (smoothOpen > 0.05) {
+      mouthCavityGroup.visible = true;
+      lowerLip.visible = smoothOpen > 0.28;
+      mouthCavityGroup.scale.set(smoothWidth, 0.16 + smoothOpen * 0.90, 1.0);
+      mouthCavityGroup.position.y = -0.004 - smoothOpen * 0.010;
+      upperTeeth.visible = smoothOpen > 0.28;
+      tongue.visible = smoothOpen > 0.22;
+      tongue.position.y = -0.020 + smoothOpen * 0.006;
+      upperLip.position.y = 0.022 + smoothOpen * 0.010;
+      upperLip.scale.set(0.76 + smoothWidth * 0.24, 1.0 - smoothOpen * 0.32, 1.0);
+      lowerLip.position.y = -0.008 - smoothOpen * 0.036;
+      lowerLip.scale.set(smoothWidth * 0.78, 0.85, 1.0);
     } else {
-      closedSmile.visible = true;
-      openMouthGroup.visible = false;
+      mouthCavityGroup.visible = false;
+      lowerLip.visible = false;
+      upperLip.position.y = 0.022;
+      upperLip.scale.set(1.0 + Math.sin(t * 1.8) * 0.02, 1.0, 1.0);
     }
 
     renderer.render(scene, camera);

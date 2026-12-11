@@ -37,6 +37,7 @@ class GeminiLiveClient(
     private val onVoiceAmplitude: (Float) -> Unit = {},
     private val onMicAmplitude: (Float) -> Unit = {},
     private val onMoodChange: (CharacterMood) -> Unit,
+    private val onReaction: (String) -> Unit = {},
     private val onSaveMemory: (String) -> Unit = {},
     private val onActivityChange: (String) -> Unit = {},
     private val onTranscript: (isUser: Boolean, text: String) -> Unit,
@@ -181,6 +182,40 @@ class GeminiLiveClient(
                                 )
                                 add(
                                     buildJsonObject {
+                                        put("name", "perform_reaction")
+                                        put(
+                                            "description",
+                                            "Silently triggers a live 3D animation reaction on Kiki's body when reacting or when the user asks Kiki to laugh, wave, dance, drink coffee, read, work, send hearts, or nap.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("reaction") {
+                                                    put("type", "STRING")
+                                                    putJsonArray("enum") {
+                                                        listOf(
+                                                            "laugh",
+                                                            "wave",
+                                                            "flex",
+                                                            "coffee",
+                                                            "music",
+                                                            "work",
+                                                            "book",
+                                                            "hearts",
+                                                            "nap",
+                                                            "none",
+                                                        ).forEach { add(JsonPrimitive(it)) }
+                                                    }
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("reaction"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
                                         put("name", "save_memory")
                                         put(
                                             "description",
@@ -277,7 +312,10 @@ class GeminiLiveClient(
             val interrupted = serverContent["interrupted"]?.jsonPrimitive?.booleanOrNull == true
             if (interrupted) {
                 audioEngine.interruptPlayback()
-                scope.launch(Dispatchers.Main) { onSpeakingChange(false) }
+                scope.launch(Dispatchers.Main) {
+                    onVoiceAmplitude(0f)
+                    onSpeakingChange(false)
+                }
             }
 
             val parts = serverContent["modelTurn"]
@@ -293,8 +331,9 @@ class GeminiLiveClient(
                     val b64Audio = inlineData?.get("data")?.jsonPrimitive?.content
                     if (!b64Audio.isNullOrEmpty()) {
                         val pcmBytes = Base64.decode(b64Audio, Base64.DEFAULT)
-                        val amp = audioEngine.writePlaybackPcm(pcmBytes)
-                        scope.launch(Dispatchers.Main) { onVoiceAmplitude(amp) }
+                        audioEngine.writePlaybackPcm(pcmBytes) { amp ->
+                            scope.launch(Dispatchers.Main) { onVoiceAmplitude(amp) }
+                        }
                         playedAudio = true
                     }
                 }
@@ -348,6 +387,12 @@ class GeminiLiveClient(
                         val mood = CharacterMood.fromWireName(moodStr)
                         if (mood != null) {
                             scope.launch(Dispatchers.Main) { onMoodChange(mood) }
+                        }
+                    }
+                    "perform_reaction" -> {
+                        val reaction = fc["args"]?.jsonObject?.get("reaction")?.jsonPrimitive?.content?.trim()
+                        if (!reaction.isNullOrEmpty()) {
+                            scope.launch(Dispatchers.Main) { onReaction(reaction.lowercase()) }
                         }
                     }
                     "save_memory" -> {

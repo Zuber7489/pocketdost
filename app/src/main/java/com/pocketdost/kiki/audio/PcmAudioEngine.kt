@@ -140,17 +140,27 @@ class PcmAudioEngine {
         }
     }
 
-    fun writePlaybackPcm(pcm24k: ByteArray): Float {
+    fun writePlaybackPcm(pcm24k: ByteArray, onSliceAmplitude: ((Float) -> Unit)? = null): Float {
         val gain = playbackGain.coerceIn(0.5f, 3.0f)
         val processed = if (gain == 1.0f) pcm24k else applyGain(pcm24k, gain)
-        synchronized(playbackLock) {
-            val track = audioTrack ?: return 0f
-            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                track.play()
+        val sliceBytes = 1920 // ~40 ms at 24 kHz mono PCM16
+        var offset = 0
+        var lastAmp = 0f
+        while (offset < processed.size) {
+            val len = minOf(sliceBytes, processed.size - offset)
+            val amp = computePcmAmplitude(processed, len, offset)
+            lastAmp = amp
+            onSliceAmplitude?.invoke(amp)
+            synchronized(playbackLock) {
+                val track = audioTrack ?: return 0f
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    track.play()
+                }
+                track.write(processed, offset, len)
             }
-            track.write(processed, 0, processed.size)
+            offset += len
         }
-        return computePcmAmplitude(processed, processed.size)
+        return lastAmp
     }
 
     private fun applyGain(pcm16: ByteArray, gain: Float): ByteArray {
@@ -168,12 +178,13 @@ class PcmAudioEngine {
         return out
     }
 
-    private fun computePcmAmplitude(pcm16: ByteArray, length: Int): Float {
+    private fun computePcmAmplitude(pcm16: ByteArray, length: Int, offset: Int = 0): Float {
         if (length < 2) return 0f
         var sumSq = 0.0
         val samples = length / 2
-        var i = 0
-        while (i + 1 < length) {
+        var i = offset
+        val end = offset + length
+        while (i + 1 < end) {
             val lo = pcm16[i].toInt() and 0xFF
             val hi = pcm16[i + 1].toInt()
             val sample = (hi shl 8) or lo
@@ -182,7 +193,7 @@ class PcmAudioEngine {
             i += 2
         }
         val rms = kotlin.math.sqrt(sumSq / samples).toFloat()
-        return (rms * 3.2f).coerceIn(0f, 1f)
+        return (rms * 3.6f).coerceIn(0f, 1f)
     }
 
     fun interruptPlayback() {

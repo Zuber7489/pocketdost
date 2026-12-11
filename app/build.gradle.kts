@@ -95,10 +95,6 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
 
-    // Rive runtime for Kiki character animation
-    implementation(libs.rive.android)
-    implementation(libs.androidx.startup.runtime)
-
     // Offline on-device "Kiki" wake-word spotting
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 
