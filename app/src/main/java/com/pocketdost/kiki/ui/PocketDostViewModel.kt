@@ -116,7 +116,9 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
                     isQuietTextMode = false,
                     voiceAmplitude = 0f,
                     micAmplitude = 0f,
+                    userContext = it.userContext.copy(activeMode = ActiveMode.CHITCHAT),
                     reaction = "none",
+                    reactionSeq = it.reactionSeq + 1L,
                 )
             }
             if (!reason.isNullOrBlank()) {
@@ -151,6 +153,11 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         onReaction = { nextReaction ->
             _uiState.update {
                 it.copy(
+                    userContext = if (nextReaction == "none") {
+                        it.userContext.copy(activeMode = ActiveMode.CHITCHAT)
+                    } else {
+                        it.userContext
+                    },
                     reaction = nextReaction,
                     reactionSeq = it.reactionSeq + 1L,
                 )

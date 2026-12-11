@@ -253,7 +253,7 @@ class GeminiLiveClient(
                                         put("name", "perform_reaction")
                                         put(
                                             "description",
-                                            "Silently triggers a live 3D animation reaction on Kiki's body when reacting or when the user asks Kiki to laugh, wave, dance, drink coffee, read, work, send hearts, or nap.",
+                                            "Silently triggers a live 3D animation reaction on Kiki's body when reacting or when the user asks Kiki to laugh, wave, flex, stretch, eat a snack, paint, check phone, celebrate, act shy, dance, drink coffee, read, work, send hearts, or nap.",
                                         )
                                         putJsonObject("parameters") {
                                             put("type", "OBJECT")
@@ -265,6 +265,12 @@ class GeminiLiveClient(
                                                             "laugh",
                                                             "wave",
                                                             "flex",
+                                                            "stretch",
+                                                            "eat",
+                                                            "paint",
+                                                            "phone",
+                                                            "celebrate",
+                                                            "shy",
                                                             "coffee",
                                                             "music",
                                                             "work",
