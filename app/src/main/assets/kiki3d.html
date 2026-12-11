@@ -793,24 +793,6 @@
   brushTip.position.set(0, 0.052, 0.125);
   brushGroup.add(brushTip);
 
-  // 9. Mini Smartphone (for 'phone')
-  const phoneGroup = new THREE.Group();
-  phoneGroup.scale.set(0, 0, 0);
-  jollyRoot.add(phoneGroup);
-  const phoneBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 0.26, 0.018),
-    new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.5 })
-  );
-  phoneBody.castShadow = true;
-  phoneGroup.add(phoneBody);
-  const phoneScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.138, 0.225),
-    new THREE.MeshBasicMaterial({ map: screenTex })
-  );
-  phoneScreen.position.set(0, 0, -0.010);
-  phoneScreen.rotation.y = Math.PI;
-  phoneGroup.add(phoneScreen);
-
   // 10. Celebration Confetti (for 'celebrate')
   const confettiGroup = new THREE.Group();
   confettiGroup.scale.set(0, 0, 0);
@@ -988,7 +970,7 @@
 
     const IDLE_SEQ = state.mode === 'STUDY_BUDDY'
       ? ['work', 'book', 'coffee', 'stretch', 'music', 'nap']
-      : ['coffee', 'music', 'phone', 'eat', 'paint', 'work', 'book', 'stretch', 'hearts', 'wave', 'flex', 'celebrate', 'shy', 'nap'];
+      : ['coffee', 'music', 'eat', 'paint', 'work', 'book', 'stretch', 'hearts', 'wave', 'flex', 'celebrate', 'shy', 'nap'];
 
     const isActivelyTalking = state.isSpeaking || state.micAmp > 0.08;
     if (!state.isListening || isActivelyTalking) {
@@ -1096,10 +1078,6 @@
       targetPitch = 0.08;
       targetYaw = 0.16 + Math.sin(t * 1.8) * 0.08;
       tiltZ = Math.sin(t * 2.4) * 0.04;
-    } else if (state.idleAction === 'phone') {
-      targetPitch = 0.16;
-      targetYaw = Math.sin(t * 1.3) * 0.06;
-      targetBob = Math.sin(t * 1.8) * 0.014;
     } else if (state.idleAction === 'celebrate') {
       targetBob = Math.abs(Math.sin(t * 9.5)) * 0.11;
       tiltZ = Math.sin(t * 6.0) * 0.12;
@@ -1192,12 +1170,6 @@
       const swishY = Math.cos(t * 3.6) * 0.16;
       rightArm.shoulder.rotation.set(-0.92 + swishX, -0.26 + swishY, 0.34);
       rightArm.elbow.rotation.set(-0.62 + swishX * 0.5, -0.18, 0.15);
-    } else if (state.idleAction === 'phone') {
-      leftArm.shoulder.rotation.set(-1.04, 0.46, -0.16);
-      leftArm.elbow.rotation.set(-0.78, 0.22, 0);
-      const scrollThumb = Math.sin(t * 5.2) * 0.06;
-      rightArm.shoulder.rotation.set(-1.04 + scrollThumb, -0.46, 0.16);
-      rightArm.elbow.rotation.set(-0.78 - scrollThumb, -0.22, 0);
     } else if (state.idleAction === 'celebrate') {
       const cheer = Math.sin(t * 9.5);
       leftArm.shoulder.rotation.set(-0.35 + cheer * 0.28, 0.15, -1.75 - cheer * 0.35);
@@ -1320,23 +1292,6 @@
       brushGroup.rotation.set(Math.sin(t * 4.5) * 0.22, Math.cos(t * 3.6) * 0.25, -0.35);
     }
 
-    const phoneTarget = state.idleAction === 'phone' ? 1 : 0;
-    const phs = phoneGroup.scale.x + (phoneTarget - phoneGroup.scale.x) * 0.18;
-    phoneGroup.scale.set(phs, phs, phs);
-    if (phs > 0.01) {
-      jollyRoot.updateMatrixWorld(true);
-      leftArm.hand.getWorldPosition(leftHandWorldPos);
-      rightArm.hand.getWorldPosition(handWorldPos);
-      jollyRoot.worldToLocal(leftHandWorldPos);
-      jollyRoot.worldToLocal(handWorldPos);
-      phoneGroup.position.set(
-        (leftHandWorldPos.x + handWorldPos.x) * 0.5,
-        (leftHandWorldPos.y + handWorldPos.y) * 0.5 + 0.06,
-        (leftHandWorldPos.z + handWorldPos.z) * 0.5 + 0.07
-      );
-      phoneGroup.rotation.set(-0.38, 0, 0);
-    }
-
     const confTarget = state.idleAction === 'celebrate' ? 1 : 0;
     const cfs = confettiGroup.scale.x + (confTarget - confettiGroup.scale.x) * 0.20;
     confettiGroup.scale.set(cfs, cfs, cfs);
@@ -1350,7 +1305,7 @@
     });
 
     // Eyes + ^ ^ Happy Crescents + Eyebrows + Dynamic Blush
-    if (state.idleAction === 'work' || state.idleAction === 'book' || state.idleAction === 'phone' || state.idleAction === 'paint') {
+    if (state.idleAction === 'work' || state.idleAction === 'book' || state.idleAction === 'paint') {
       const scanX = (state.idleAction === 'book' || state.idleAction === 'paint') ? Math.sin(t * 2.2) * 0.10 : -0.05;
       leftEye.eyePivot.rotation.y = scanX;
       rightEye.eyePivot.rotation.y = scanX;
@@ -1447,8 +1402,15 @@
     }
 
     renderer.render(scene, camera);
+    if (!firstFrameSent) {
+      firstFrameSent = true;
+      if (window.KikiBridge && window.KikiBridge.onFirstFrame) {
+        window.KikiBridge.onFirstFrame();
+      }
+    }
   }
 
+  let firstFrameSent = false;
   requestAnimationFrame(animate);
 })();
 </script>

@@ -57,6 +57,7 @@ fun KikiRiveStage(
     ) {
         var webViewRef by remember { mutableStateOf<WebView?>(null) }
         var pageReady by remember { mutableStateOf(false) }
+        var firstFrameReady by remember { mutableStateOf(false) }
 
         val qVoice = (voiceAmplitude.coerceIn(0f, 1f) * 28f).toInt() / 28f
         val qMic = (micAmplitude.coerceIn(0f, 1f) * 20f).toInt() / 20f
@@ -64,6 +65,19 @@ fun KikiRiveStage(
 
         val jsStateUpdate =
             "window.updateKikiState && window.updateKikiState('${mood.wireName}', $isListening, $isSpeaking, $qVoice, $qMic, '${activeMode.name}', '$reaction', $reactionSeq);"
+
+        LaunchedEffect(firstFrameReady) {
+            if (firstFrameReady) {
+                webViewRef?.animate()?.alpha(1f)?.setDuration(200L)?.start()
+            }
+        }
+
+        LaunchedEffect(pageReady) {
+            if (pageReady && !firstFrameReady) {
+                kotlinx.coroutines.delay(900L)
+                firstFrameReady = true
+            }
+        }
 
         LaunchedEffect(pageReady, mood, isListening, isSpeaking, activeMode, reaction, reactionSeq) {
             if (pageReady) {
@@ -93,6 +107,7 @@ fun KikiRiveStage(
                     )
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                     setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    alpha = 0f
                     isHorizontalScrollBarEnabled = false
                     isVerticalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
@@ -108,6 +123,11 @@ fun KikiRiveStage(
                             @JavascriptInterface
                             fun onPoke() {
                                 post { onPoke() }
+                            }
+
+                            @JavascriptInterface
+                            fun onFirstFrame() {
+                                post { firstFrameReady = true }
                             }
                         },
                         "KikiBridge",
