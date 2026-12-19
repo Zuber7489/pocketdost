@@ -198,9 +198,9 @@
     targetGazeX: 0,
     targetGazeY: 0,
     gazeTimer: 0,
-    idleTimer: 1.5,
+    idleTimer: 0,
     quietIdleTimer: 0,
-    idleAction: 'flex',
+    idleAction: 'none',
     idleActionTime: 0,
     nextActionIdx: 0,
     liveReaction: 'none',
@@ -210,22 +210,22 @@
 
   const MOOD_SUIT = {
     happy:      0xf6ecdc,
-    excited:    0xfaeacc,
-    listening:  0xe7f0e6,
-    thinking:   0xeae7f7,
-    comforting: 0xf4e6f0,
-    sleepy:     0xdde0e8,
-    playful:    0xfbe6da
+    excited:    0xf8efe2,
+    listening:  0xf5ebdb,
+    thinking:   0xf4ead9,
+    comforting: 0xf7ede0,
+    sleepy:     0xf2e7d7,
+    playful:    0xf8eee0
   };
 
   const suitMat = new THREE.MeshPhysicalMaterial({
     color: MOOD_SUIT.happy,
     map: furColorTex,
-    roughness: 0.94,
+    roughness: 0.96,
     metalness: 0.0,
     bumpMap: furBumpTex,
-    bumpScale: 0.036,
-    sheen: new THREE.Color(0xfff2e4)
+    bumpScale: 0.017,
+    sheen: new THREE.Color(0xfffaf2)
   });
 
   function addFurLayers(parent, geo, pos, scale) {
@@ -239,28 +239,28 @@
   }
 
   const faceSkinMat = new THREE.MeshStandardMaterial({
-    color: 0xf5b89a,
-    roughness: 0.72,
+    color: 0xf9c8ae,
+    roughness: 0.90,
     metalness: 0.0
   });
 
   const faceAoMat = new THREE.MeshBasicMaterial({
-    color: 0xd48e7a,
+    color: 0xd89682,
     transparent: true,
-    opacity: 0.20
+    opacity: 0.09
   });
 
   const cheekMat = new THREE.MeshStandardMaterial({
-    color: 0xf07167,
-    roughness: 0.85,
+    color: 0xf28b82,
+    roughness: 0.92,
     transparent: true,
-    opacity: 0.55
+    opacity: 0.44
   });
 
   const eyeBlackMat = new THREE.MeshPhysicalMaterial({
-    color: 0x090a0d,
-    roughness: 0.08,
-    clearcoat: 0.9
+    color: 0x0b0b0e,
+    roughness: 0.04,
+    clearcoat: 1.0
   });
 
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -304,7 +304,7 @@
     new THREE.MeshBasicMaterial({ map: createShadowTexture(), transparent: true, depthWrite: false })
   );
   floorShadow.rotation.x = -Math.PI / 2;
-  floorShadow.position.set(0, -1.21, 0.05);
+  floorShadow.position.set(0, -0.98, 0.05);
   scene.add(floorShadow);
 
   // --- JOLLY CHARACTER (Seamless LatheGeometry Pear Body + Muse-Charm Teddy Arms) ---
@@ -329,26 +329,26 @@
     jollyRoot,
     pearGeo,
     new THREE.Vector3(0, 0.0, 0),
-    new THREE.Vector3(1.0, 1.0, 0.86),
+    new THREE.Vector3(1.08, 0.96, 0.92),
     true
   );
 
-  // Seamless tapered plush legs
+  // Seamless tapered plush legs (shorter & stubbier like Nano Banana icon)
   const legSpline = new THREE.SplineCurve([
     new THREE.Vector2(0.0, 0.02),
-    new THREE.Vector2(0.19, 0.0),
-    new THREE.Vector2(0.18, -0.22),
-    new THREE.Vector2(0.175, -0.44),
-    new THREE.Vector2(0.14, -0.52),
-    new THREE.Vector2(0.0, -0.54)
+    new THREE.Vector2(0.20, 0.0),
+    new THREE.Vector2(0.19, -0.20),
+    new THREE.Vector2(0.18, -0.36),
+    new THREE.Vector2(0.14, -0.42),
+    new THREE.Vector2(0.0, -0.44)
   ]);
   const legGeo = new THREE.LatheGeometry(legSpline.getPoints(16), 20);
   function makeLeg(side) {
     addFurLayers(
       jollyRoot,
       legGeo,
-      new THREE.Vector3(side * 0.27, -0.60, 0.05),
-      new THREE.Vector3(1.0, 1.0, 1.16),
+      new THREE.Vector3(side * 0.25, -0.58, 0.05),
+      new THREE.Vector3(1.05, 0.84, 1.18),
       true
     );
   }
@@ -358,57 +358,61 @@
   // Sculpted plush hood rim + inner AO groove around face
   addFurLayers(
     jollyRoot,
-    new THREE.TorusGeometry(0.385, 0.092, 16, 32),
-    new THREE.Vector3(0, 0.49, 0.35),
-    new THREE.Vector3(1.10, 0.88, 0.78),
+    new THREE.TorusGeometry(0.405, 0.105, 18, 36),
+    new THREE.Vector3(0, 0.485, 0.34),
+    new THREE.Vector3(1.16, 0.90, 0.82),
     true
   );
 
   const faceShadowRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.34, 0.035, 10, 28),
+    new THREE.TorusGeometry(0.36, 0.030, 10, 28),
     faceAoMat
   );
-  faceShadowRing.position.set(0, 0.49, 0.40);
-  faceShadowRing.scale.set(1.10, 0.85, 0.5);
+  faceShadowRing.position.set(0, 0.485, 0.41);
+  faceShadowRing.scale.set(1.14, 0.86, 0.48);
   jollyRoot.add(faceShadowRing);
 
-  // Warm peach rounded-oval face
-  const faceMesh = new THREE.Mesh(new THREE.SphereGeometry(0.37, 36, 28), faceSkinMat);
-  faceMesh.position.set(0, 0.49, 0.40);
-  faceMesh.scale.set(1.10, 0.84, 0.58);
+  // Warm peach rounded-oval baby face
+  const faceMesh = new THREE.Mesh(new THREE.SphereGeometry(0.39, 36, 28), faceSkinMat);
+  faceMesh.position.set(0, 0.485, 0.41);
+  faceMesh.scale.set(1.14, 0.86, 0.58);
   faceMesh.receiveShadow = true;
   jollyRoot.add(faceMesh);
 
-  // Eyes (Bead + Glint + Eyelid + ^ ^ Happy Crescent)
+  // Big glossy kawaii bead eyes with double catchlights
   function makeEye(side) {
     const eyePivot = new THREE.Group();
-    eyePivot.position.set(side * 0.160, 0.515, 0.612);
+    eyePivot.position.set(side * 0.172, 0.502, 0.625);
 
     const beadGroup = new THREE.Group();
     eyePivot.add(beadGroup);
 
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.037, 20, 16), eyeBlackMat);
-    bead.scale.set(0.95, 1.12, 0.75);
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.054, 24, 20), eyeBlackMat);
+    bead.scale.set(0.96, 1.04, 0.72);
     beadGroup.add(bead);
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), glintMat);
-    glint.position.set(0.011, 0.014, 0.027);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 10), glintMat);
+    glint.position.set(-0.014, 0.018, 0.038);
     beadGroup.add(glint);
 
+    const glint2 = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), glintMat);
+    glint2.position.set(0.014, -0.016, 0.036);
+    beadGroup.add(glint2);
+
     const eyelid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.043, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.64),
+      new THREE.SphereGeometry(0.060, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.64),
       faceSkinMat
     );
-    eyelid.scale.set(1.0, 1.15, 0.82);
+    eyelid.scale.set(1.0, 1.08, 0.80);
     eyelid.rotation.x = -1.65;
     beadGroup.add(eyelid);
 
     const crescent = new THREE.Mesh(
-      new THREE.TorusGeometry(0.036, 0.008, 8, 18, Math.PI * 0.82),
+      new THREE.TorusGeometry(0.044, 0.010, 8, 18, Math.PI * 0.82),
       mouthDarkMat
     );
     crescent.rotation.z = Math.PI * 0.09;
-    crescent.position.set(0, -0.010, 0.014);
+    crescent.position.set(0, -0.010, 0.016);
     crescent.visible = false;
     eyePivot.add(crescent);
 
@@ -418,42 +422,43 @@
   const leftEye = makeEye(-1);
   const rightEye = makeEye(1);
 
-  // Expressive Eyebrows
+  // Subtle hidden eyebrows (keeps pure baby-cute Nano Banana icon look)
   function makeBrow(side) {
     const brow = new THREE.Mesh(
-      new THREE.TorusGeometry(0.032, 0.008, 8, 14, Math.PI * 0.48),
+      new THREE.TorusGeometry(0.030, 0.007, 8, 14, Math.PI * 0.48),
       browMat
     );
     brow.rotation.z = Math.PI * 0.26;
-    brow.position.set(side * 0.160, 0.568, 0.605);
+    brow.position.set(side * 0.172, 0.585, 0.612);
+    brow.visible = false;
     jollyRoot.add(brow);
     return brow;
   }
   const leftBrow = makeBrow(-1);
   const rightBrow = makeBrow(1);
 
-  // Dynamic Blush Cheeks
-  const leftCheek = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), cheekMat);
-  leftCheek.position.set(-0.215, 0.44, 0.57);
-  leftCheek.scale.set(1.25, 0.75, 0.30);
+  // Soft wide rosy coral blush cheeks
+  const leftCheek = new THREE.Mesh(new THREE.SphereGeometry(0.072, 18, 12), cheekMat);
+  leftCheek.position.set(-0.238, 0.432, 0.578);
+  leftCheek.scale.set(1.32, 0.68, 0.24);
   jollyRoot.add(leftCheek);
 
-  const rightCheek = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), cheekMat);
-  rightCheek.position.set(0.215, 0.44, 0.57);
-  rightCheek.scale.set(1.25, 0.75, 0.30);
+  const rightCheek = new THREE.Mesh(new THREE.SphereGeometry(0.072, 18, 12), cheekMat);
+  rightCheek.position.set(0.238, 0.432, 0.578);
+  rightCheek.scale.set(1.32, 0.68, 0.24);
   jollyRoot.add(rightCheek);
 
-  // Sculpted Mouth Rig
+  // Sweet tiny curved smile rig
   const mouthAnchor = new THREE.Group();
-  mouthAnchor.position.set(0, 0.435, 0.618);
+  mouthAnchor.position.set(0, 0.440, 0.635);
   jollyRoot.add(mouthAnchor);
 
   const upperLip = new THREE.Mesh(
-    new THREE.TorusGeometry(0.050, 0.0085, 10, 24, Math.PI * 0.74),
+    new THREE.TorusGeometry(0.038, 0.0095, 12, 24, Math.PI * 0.78),
     mouthDarkMat
   );
-  upperLip.rotation.z = Math.PI * 1.13;
-  upperLip.position.set(0, 0.022, 0.006);
+  upperLip.rotation.z = Math.PI * 1.11;
+  upperLip.position.set(0, 0.020, 0.006);
   mouthAnchor.add(upperLip);
 
   const lowerLip = new THREE.Mesh(
@@ -542,7 +547,7 @@
 
   // 1. Detailed Silver Laptop
   const laptopGroup = new THREE.Group();
-  laptopGroup.position.set(0, -0.22, 0.64);
+  laptopGroup.position.set(0, -0.22, 0.68);
   laptopGroup.scale.set(0, 0, 0);
   jollyRoot.add(laptopGroup);
 
@@ -857,7 +862,7 @@
   stethoscopeGroup.add(stemMesh);
 
   const chestPiece = new THREE.Group();
-  chestPiece.position.set(0, -0.27, 0.665);
+  chestPiece.position.set(0, -0.27, 0.675);
   chestPiece.rotation.x = Math.PI / 2 - 0.14;
   stethoscopeGroup.add(chestPiece);
 
@@ -1190,11 +1195,11 @@
       const leftDrift = Math.sin(t * 3.1) * 0.08;
       const rightDrift = Math.cos(t * 2.7) * 0.08;
 
-      leftArm.shoulder.rotation.set(-0.92, 0.42 + leftDrift, -0.18);
-      leftArm.elbow.rotation.set(-0.62 - leftTap * 0.14, 0.16, 0.04);
+      leftArm.shoulder.rotation.set(-0.86, 0.44 + leftDrift, -0.22);
+      leftArm.elbow.rotation.set(-0.56 - leftTap * 0.14, 0.18, 0.05);
 
-      rightArm.shoulder.rotation.set(-0.92, -0.42 + rightDrift, 0.18);
-      rightArm.elbow.rotation.set(-0.62 - rightTap * 0.14, -0.16, -0.04);
+      rightArm.shoulder.rotation.set(-0.86, -0.44 + rightDrift, 0.22);
+      rightArm.elbow.rotation.set(-0.56 - rightTap * 0.14, -0.18, -0.05);
     } else if (state.idleAction === 'coffee') {
       rightArm.shoulder.rotation.set(-0.98 - sipCycle * 0.64, -0.34 - sipCycle * 0.22, 0.28 + sipCycle * 0.10);
       rightArm.elbow.rotation.set(-1.05 + sipCycle * 0.16, -0.22 - sipCycle * 0.06, 0);
@@ -1248,8 +1253,8 @@
       rightArm.elbow.rotation.set(-1.05, -0.28, -0.20);
     } else if (state.idleAction === 'doctor') {
       // Right paw gently checks chestpiece; left paw reassuringly open
-      rightArm.shoulder.rotation.set(-0.78, -0.46, 0.20);
-      rightArm.elbow.rotation.set(-0.72, -0.24, 0.06);
+      rightArm.shoulder.rotation.set(-0.74, -0.50, 0.24);
+      rightArm.elbow.rotation.set(-0.68, -0.26, 0.08);
       leftArm.shoulder.rotation.set(-0.26, 0.12, -0.42);
       leftArm.elbow.rotation.set(-0.28, 0.08, 0.04);
     } else {

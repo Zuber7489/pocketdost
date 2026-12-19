@@ -1,7 +1,10 @@
 package com.pocketdost.kiki.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -33,16 +36,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,21 +75,25 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketdost.kiki.model.CharacterMood
 import com.pocketdost.kiki.model.ChatMessage
+import com.pocketdost.kiki.model.KikiTask
+import com.pocketdost.kiki.ui.components.CameraPeekOverlay
 import com.pocketdost.kiki.ui.components.KikiRiveStage
 import com.pocketdost.kiki.ui.components.KikiSettingsSheet
 import com.pocketdost.kiki.ui.theme.DostColors
+import kotlinx.coroutines.delay
+import java.util.Calendar
 
 private val WarmApricot = Color(0xFFFAD0B0)
 private val WarmPeach = Color(0xFFF3B391)
@@ -97,13 +110,24 @@ private val MutedInk = Color(0xFF63585B)
 fun PocketDostScreen(
     viewModel: PocketDostViewModel,
     onRequestMicPermission: (onGranted: () -> Unit) -> Unit,
+    onRequestCameraPermission: (onGranted: () -> Unit) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val haptic = LocalHapticFeedback.current
-    var showSettings by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showKeyboardBar by remember { mutableStateOf(false) }
-    var draftText by remember { mutableStateOf("") }
+    var currentRoute by remember { mutableStateOf(KikiRoute.HOME) }
+    val pendingTaskCount = remember(state.tasks) { state.tasks.count { !it.isDone } }
+
+    BackHandler(enabled = currentRoute != KikiRoute.HOME) {
+        currentRoute = when (currentRoute) {
+            KikiRoute.SETTINGS, KikiRoute.HOME -> KikiRoute.HOME
+            else -> KikiRoute.SETTINGS
+        }
+    }
+    val hourNow = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val isNightHeader = hourNow >= 21 || hourNow < 5
+    val headerInk = if (isNightHeader) Color.White else Color(0xFF2B2123)
+    val headerChipBg = if (isNightHeader) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.56f)
+    val headerChipBorder = if (isNightHeader) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.85f)
 
     val targetOrbAccent = when (state.mood) {
         CharacterMood.COMFORTING -> Color(0xFFE6C8F8)
@@ -144,7 +168,7 @@ fun PocketDostScreen(
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.6).sp,
-                            color = Color.White,
+                            color = headerInk,
                         )
                         Spacer(Modifier.width(8.dp))
                         Box(
@@ -161,28 +185,67 @@ fun PocketDostScreen(
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.24f))
-                            .border(
-                                width = 1.dp,
-                                color = Color.White.copy(alpha = 0.38f),
-                                shape = CircleShape,
-                            )
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showSettings = true
-                            },
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(headerChipBg)
+                                .border(
+                                    width = 1.dp,
+                                    color = headerChipBorder,
+                                    shape = CircleShape,
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentRoute = KikiRoute.HISTORY
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "Chats and tasks",
+                                tint = headerInk,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (pendingTaskCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 5.dp, end = 5.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(RoseCoralEnd),
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(headerChipBg)
+                                .border(
+                                    width = 1.dp,
+                                    color = headerChipBorder,
+                                    shape = CircleShape,
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentRoute = KikiRoute.SETTINGS
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                tint = headerInk,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
 
@@ -191,6 +254,16 @@ fun PocketDostScreen(
                 }
                 state.errorMessage?.let { err ->
                     InlineAlertBanner(err)
+                }
+                AnimatedVisibility(visible = state.activeTimerRemainingSec > 0) {
+                    TimerCountdownPill(
+                        label = state.activeTimerLabel ?: "Timer",
+                        remainingSec = state.activeTimerRemainingSec,
+                        isPaused = state.isTimerPaused,
+                        onPauseResume = viewModel::pauseOrResumeTimer,
+                        onExtend = { viewModel.extendTimer(5) },
+                        onCancel = viewModel::cancelTimer,
+                    )
                 }
                 AnimatedVisibility(visible = !state.sessionNotice.isNullOrBlank()) {
                     state.sessionNotice?.let { notice ->
@@ -226,8 +299,12 @@ fun PocketDostScreen(
 
                     Spacer(Modifier.height(8.dp))
 
+                    val showCaptionCard = (state.showSubtitles && state.captionsVisible && state.messages.isNotEmpty()) ||
+                        state.isLiveConnected ||
+                        state.isLiveConnecting
+
                     AnimatedVisibility(
-                        visible = (state.showSubtitles && state.messages.isNotEmpty()) || state.isLiveConnected || state.isLiveConnecting,
+                        visible = showCaptionCard,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
@@ -235,73 +312,11 @@ fun PocketDostScreen(
                             isLiveConnected = state.isLiveConnected,
                             isLiveConnecting = state.isLiveConnecting,
                             isSpeaking = state.isSpeaking,
-                            isQuietTextMode = state.isQuietTextMode,
-                            recentMessages = if (state.showSubtitles) state.messages.takeLast(2) else emptyList(),
+                            isMicMuted = state.isMicMuted,
+                            recentMessages = if (state.showSubtitles && state.captionsVisible) state.messages.takeLast(2) else emptyList(),
                             hasMoreHistory = state.messages.isNotEmpty(),
-                            onExpandHistory = { showHistory = true },
-                            onEndQuietSession = viewModel::endSession,
+                            onExpandHistory = { currentRoute = KikiRoute.HISTORY },
                         )
-                    }
-                }
-
-                // Optional Quiet Keyboard Bar (collapsed by default so screen stays clean)
-                AnimatedVisibility(visible = showKeyboardBar) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 22.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.72f))
-                            .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
-                            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (draftText.isEmpty()) {
-                                Text(
-                                    text = "Type silently to Kiki...",
-                                    fontSize = 14.sp,
-                                    color = MutedInk.copy(alpha = 0.70f),
-                                )
-                            }
-                            BasicTextField(
-                                value = draftText,
-                                onValueChange = { draftText = it },
-                                singleLine = true,
-                                cursorBrush = SolidColor(WarmPeach),
-                                textStyle = TextStyle(color = DeepInk, fontSize = 14.sp),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                keyboardActions = KeyboardActions(
-                                    onSend = {
-                                        if (draftText.isNotBlank()) {
-                                            viewModel.sendTypedMessage(draftText)
-                                            draftText = ""
-                                        }
-                                    },
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(if (draftText.isNotBlank()) WarmPeach else Color.White.copy(alpha = 0.55f))
-                                .clickable {
-                                    if (draftText.isNotBlank()) {
-                                        viewModel.sendTypedMessage(draftText)
-                                        draftText = ""
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Send",
-                                tint = DeepInk,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
                 }
 
@@ -310,37 +325,62 @@ fun PocketDostScreen(
                     modifier = Modifier.padding(bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (!state.isLiveConnected && !state.isLiveConnecting && state.isWakeWordListening && !showKeyboardBar) {
-                        val wakePulse = rememberInfiniteTransition(label = "wake_pulse")
-                        val dotScale by wakePulse.animateFloat(
-                            initialValue = 0.75f,
-                            targetValue = 1.25f,
-                            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                            label = "wake_dot",
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .scale(dotScale)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE89B74)),
-                            )
-                            Text(
-                                text = "Say \"Kiki\" or tap mic",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MutedInk.copy(alpha = 0.85f),
+                    if (!state.isLiveConnected && !state.isLiveConnecting) {
+                        val hints = remember {
+                            listOf(
+                                "Try: \"25 min study timer laga\"",
+                                "Try: \"Task add kar: electricity bill\"",
+                                "Try: \"Aaj ka weather bata\"",
+                                "Try: \"Stethoscope pahno\"",
+                                "Try: \"YouTube khol do\"",
                             )
                         }
+                        var hintIndex by remember { mutableStateOf(0) }
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                delay(3800L)
+                                hintIndex = (hintIndex + 1) % hints.size
+                            }
+                        }
+
+                        if (state.isWakeWordListening) {
+                            val wakePulse = rememberInfiniteTransition(label = "wake_pulse")
+                            val dotScale by wakePulse.animateFloat(
+                                initialValue = 0.75f,
+                                targetValue = 1.25f,
+                                animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                                label = "wake_dot",
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier.padding(bottom = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .scale(dotScale)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE89B74)),
+                                )
+                                Text(
+                                    text = "Say \"Kiki\" or tap mic",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MutedInk.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
+                        Text(
+                            text = hints[hintIndex],
+                            fontSize = 11.5.sp,
+                            color = MutedInk.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
                     }
 
                     val orbHaloScale by animateFloatAsState(
-                        targetValue = if (state.isLiveConnected && !state.isQuietTextMode) 1f + (state.micAmplitude * 0.30f) else 1f,
+                        targetValue = if (state.isLiveConnected && !state.isMicMuted) 1f + (state.micAmplitude * 0.30f) else 1f,
                         animationSpec = tween(90),
                         label = "orb_halo",
                     )
@@ -349,15 +389,44 @@ fun PocketDostScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
-                        // Balanced left spacer so Voice Orb stays centered
-                        Spacer(Modifier.size(44.dp))
+                        if (state.isLiveConnected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (state.isVisionActive) Color(0xFFDCFCE7) else Color.White.copy(alpha = 0.56f),
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (state.isVisionActive) Color(0xFF86EFAC) else Color.White.copy(alpha = 0.78f),
+                                        CircleShape,
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (state.isVisionActive) {
+                                            viewModel.toggleVision(false)
+                                        } else {
+                                            onRequestCameraPermission { viewModel.toggleVision(true) }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isVisionActive) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                    contentDescription = if (state.isVisionActive) "Turn off camera peek" else "Turn on camera peek",
+                                    tint = if (state.isVisionActive) Color(0xFF15803D) else DeepInk,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
 
-                        val isMicLive = (state.isLiveConnected || state.isLiveConnecting) && !state.isQuietTextMode
+                        val isMicLive = state.isLiveConnected || state.isLiveConnecting
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.size(100.dp),
                         ) {
-                            if (state.isLiveConnected && !state.isQuietTextMode) {
+                            if (state.isLiveConnected && !state.isMicMuted) {
                                 Box(
                                     modifier = Modifier
                                         .size(80.dp)
@@ -383,7 +452,7 @@ fun PocketDostScreen(
                                         color = Color.White.copy(alpha = 0.92f),
                                         shape = CircleShape,
                                     )
-                                    .clickable(enabled = !state.isLiveConnecting) {
+                                    .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         if (isMicLive) {
                                             viewModel.toggleLiveVoice()
@@ -410,65 +479,113 @@ fun PocketDostScreen(
                             }
                         }
 
-                        // Quiet Keyboard Toggle Button
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = if (showKeyboardBar) 0.72f else 0.36f))
-                                .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showKeyboardBar = !showKeyboardBar
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (showKeyboardBar) Icons.Rounded.Close else Icons.Rounded.Keyboard,
-                                contentDescription = if (showKeyboardBar) "Close keyboard" else "Type to Kiki",
-                                tint = MutedInk,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        if (state.isLiveConnected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (state.isMicMuted) Color(0xFFFEE2E2) else Color.White.copy(alpha = 0.56f),
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (state.isMicMuted) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.78f),
+                                        CircleShape,
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleMicMute()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                    contentDescription = if (state.isMicMuted) "Unmute mic" else "Mute mic",
+                                    tint = if (state.isMicMuted) Color(0xFFB91C1C) else DeepInk,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            if (showSettings) {
-                KikiSettingsSheet(
-                    userName = state.userContext.userName,
-                    selectedVoice = state.voice,
-                    previewingVoice = state.previewingVoice,
-                    speakerGain = state.speakerGain,
-                    showSubtitles = state.showSubtitles,
-                    wakeWordEnabled = state.wakeWordEnabled,
-                    memories = state.userContext.memories,
-                    isLiveActive = state.isLiveConnected || state.isLiveConnecting,
-                    onDismiss = { showSettings = false },
-                    onUserNameChange = viewModel::updateUserName,
-                    onSelectVoice = viewModel::selectVoice,
-                    onSelectSpeakerGain = viewModel::selectSpeakerGain,
-                    onToggleSubtitles = viewModel::setShowSubtitles,
-                    onToggleWakeWord = { enabled ->
-                        if (enabled) {
-                            onRequestMicPermission {
-                                viewModel.setWakeWordEnabled(enabled = true, micGranted = true)
-                            }
-                        } else {
-                            viewModel.setWakeWordEnabled(enabled = false, micGranted = false)
-                        }
-                    },
-                    onDeleteMemory = viewModel::deleteMemory,
-                    onClearAllMemories = viewModel::clearAllMemories,
+            if (state.isLiveConnected && state.isVisionActive) {
+                CameraPeekOverlay(
+                    onFrameCaptured = viewModel::sendCameraFrame,
+                    onClose = { viewModel.toggleVision(false) },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 104.dp, end = 20.dp),
                 )
             }
 
-            if (showHistory) {
-                ChatHistorySheet(
-                    messages = state.messages,
-                    onClear = viewModel::clearChatHistory,
-                    onDismiss = { showHistory = false },
-                )
+            if (currentRoute != KikiRoute.HOME) {
+                AnimatedContent(
+                    targetState = currentRoute,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "kiki_route",
+                ) { route ->
+                    when (route) {
+                        KikiRoute.SETTINGS -> SettingsPage(
+                            userName = state.userContext.userName,
+                            selectedVoice = state.voice,
+                            showSubtitles = state.showSubtitles,
+                            wakeWordEnabled = state.wakeWordEnabled,
+                            memoriesCount = state.userContext.memories.size,
+                            messageCount = state.messages.size,
+                            pendingTaskCount = pendingTaskCount,
+                            onBack = { currentRoute = KikiRoute.HOME },
+                            onNavigate = { currentRoute = it },
+                            onToggleSubtitles = viewModel::setShowSubtitles,
+                            onToggleWakeWord = { enabled ->
+                                if (enabled) {
+                                    onRequestMicPermission {
+                                        viewModel.setWakeWordEnabled(enabled = true, micGranted = true)
+                                    }
+                                } else {
+                                    viewModel.setWakeWordEnabled(enabled = false, micGranted = false)
+                                }
+                            },
+                        )
+                        KikiRoute.ACCOUNT -> AccountPage(
+                            userName = state.userContext.userName,
+                            isLiveActive = state.isLiveConnected || state.isLiveConnecting,
+                            onUserNameChange = viewModel::updateUserName,
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.HISTORY -> HistoryPage(
+                            messages = state.messages,
+                            onClear = viewModel::clearChatHistory,
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.TASKS -> TasksPage(
+                            tasks = state.tasks,
+                            onAddTask = viewModel::addTask,
+                            onToggleTask = viewModel::toggleTask,
+                            onDeleteTask = viewModel::deleteTask,
+                            onClearCompleted = viewModel::clearCompletedTasks,
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.MEMORIES -> MemoriesPage(
+                            memories = state.userContext.memories,
+                            onDeleteMemory = viewModel::deleteMemory,
+                            onClearAll = viewModel::clearAllMemories,
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.VOICE -> VoicePage(
+                            selectedVoice = state.voice,
+                            previewingVoice = state.previewingVoice,
+                            isLiveActive = state.isLiveConnected || state.isLiveConnecting,
+                            onSelectVoice = viewModel::selectVoice,
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.CAPABILITIES -> CapabilitiesPage(
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.HOME -> Unit
+                    }
+                }
             }
         }
     }
@@ -481,6 +598,35 @@ private fun PastelStudioBackdrop(isLive: Boolean) {
         animationSpec = tween(durationMillis = 450),
         label = "live_glow",
     )
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val isNight = hour >= 21 || hour < 5
+    val isEvening = hour in 17..20
+
+    val topTint = when {
+        isNight -> Color(0xFF8C829B)
+        isEvening -> Color(0xFFB3898A)
+        else -> Color(0xFFA78E8F)
+    }
+    val upperMidTint = when {
+        isNight -> Color(0xFFC2B7D0)
+        isEvening -> Color(0xFFE3BBA9)
+        else -> Color(0xFFDDC0B6)
+    }
+    val bottomTint = when {
+        isNight -> Color(0xFFE6DFEE)
+        isEvening -> Color(0xFFF3DDD9)
+        else -> Color(0xFFEAD9E0)
+    }
+    val leftBloom = when {
+        isNight -> Color(0xFFCBBCE4)
+        isEvening -> Color(0xFFF7BC96)
+        else -> Color(0xFFF7CAAE)
+    }
+    val rightBloom = when {
+        isNight -> Color(0xFFE1B8CE)
+        isEvening -> Color(0xFFF2A4A8)
+        else -> Color(0xFFF4B6B2)
+    }
 
     Box(
         modifier = Modifier
@@ -490,22 +636,22 @@ private fun PastelStudioBackdrop(isLive: Boolean) {
                 val h = size.height
                 val baseBrush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFFA78E8F),
-                        0.22f to Color(0xFFDDC0B6),
+                        0.0f to topTint,
+                        0.22f to upperMidTint,
                         0.50f to Color(0xFFF6E9E5),
                         0.78f to Color(0xFFFAF3F2),
-                        1.0f to Color(0xFFEAD9E0),
+                        1.0f to bottomTint,
                     ),
                 )
                 val peachCenter = Offset(w * 0.14f, h * 0.28f)
                 val peachBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFF7CAAE).copy(alpha = 0.56f), Color.Transparent),
+                    colors = listOf(leftBloom.copy(alpha = 0.56f), Color.Transparent),
                     center = peachCenter,
                     radius = w * 0.92f,
                 )
                 val roseCenter = Offset(w * 0.86f, h * 0.36f)
                 val roseBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFF4B6B2).copy(alpha = 0.52f), Color.Transparent),
+                    colors = listOf(rightBloom.copy(alpha = 0.52f), Color.Transparent),
                     center = roseCenter,
                     radius = w * 0.96f,
                 )
@@ -533,11 +679,10 @@ private fun LightStudioSubtitles(
     isLiveConnected: Boolean,
     isLiveConnecting: Boolean,
     isSpeaking: Boolean,
-    isQuietTextMode: Boolean,
+    isMicMuted: Boolean,
     recentMessages: List<ChatMessage>,
     hasMoreHistory: Boolean,
     onExpandHistory: () -> Unit,
-    onEndQuietSession: () -> Unit,
 ) {
     val infinite = rememberInfiniteTransition(label = "wave")
     val bar1 by infinite.animateFloat(0.25f, 1.0f, infiniteRepeatable(tween(240), RepeatMode.Reverse), "b1")
@@ -545,7 +690,11 @@ private fun LightStudioSubtitles(
     val bar3 by infinite.animateFloat(0.4f, 0.9f, infiniteRepeatable(tween(200), RepeatMode.Reverse), "b3")
     val bar4 by infinite.animateFloat(0.85f, 0.35f, infiniteRepeatable(tween(270), RepeatMode.Reverse), "b4")
 
-    val statusColor = if (isSpeaking) Color(0xFF15803D) else MutedInk
+    val statusColor = when {
+        isSpeaking -> Color(0xFF15803D)
+        isMicMuted -> Color(0xFFB91C1C)
+        else -> MutedInk
+    }
 
     Column(
         modifier = Modifier
@@ -567,8 +716,15 @@ private fun LightStudioSubtitles(
     ) {
         recentMessages.forEachIndexed { idx, msg ->
             val isLatest = idx == recentMessages.lastIndex
+            val richText = remember(msg.text, msg.isUser, isLatest) {
+                highlightLiveTranscript(
+                    raw = msg.text,
+                    isUser = msg.isUser,
+                    isLatest = isLatest,
+                )
+            }
             Text(
-                text = if (msg.isUser) "You: ${msg.text}" else msg.text,
+                text = richText,
                 color = if (isLatest) DeepInk else MutedInk,
                 fontSize = if (isLatest) 16.sp else 13.5.sp,
                 lineHeight = 22.sp,
@@ -586,7 +742,7 @@ private fun LightStudioSubtitles(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                if (isLiveConnected && !isQuietTextMode) {
+                if (isLiveConnected && !isMicMuted) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -607,28 +763,181 @@ private fun LightStudioSubtitles(
                     text = when {
                         isLiveConnecting -> "Waking Kiki..."
                         isSpeaking -> "Speaking"
-                        isQuietTextMode -> "Quiet mode · tap mic to talk"
+                        isMicMuted -> "Mic muted"
                         else -> "Listening"
                     },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = statusColor,
                 )
-                if (isLiveConnected && isQuietTextMode) {
-                    Text(
-                        text = "End",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RoseCoralEnd,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.72f))
-                            .clickable { onEndQuietSession() }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
             }
         }
+    }
+}
+
+private val HighlightNumberRegex = Regex(
+    """\b\d{1,2}:\d{2}(?:\s?[ap]m)?\b|\b\d+(?:\.\d+)?\s?(?:°[cCfF]|min(?:ute)?s?|sec(?:ond)?s?|hr(?:s)?|hour(?:s)?|km|kg|%|k|K)\b|₹\s?\d+(?:,\d+)*|\b\d{1,4}\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val HighlightKeywordRegex = Regex(
+    """\b(timer|alarm|clock|ghadi|task|tasks|todo|to-do|reminder|weather|mausam|news|headlines|youtube|whatsapp|spotify|instagram|insta|chrome|maps|camera|calculator|calc|calendar|gallery|photos|gmail|telegram|paytm|phonepe|settings|music|dance|coffee|chai|stethoscope|doctor|study|focus|work)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun pickCaptionEmoji(text: String): String? {
+    // Skip if text already contains a surrogate-pair/symbol emoji
+    if (text.any { it.code in 0x2600..0x27BF || it.isHighSurrogate() }) return null
+    val lower = text.lowercase()
+    return when {
+        listOf("weather", "mausam", "rain", "barish", "°c", "temp").any { it in lower } -> "🌤️"
+        listOf("timer", "alarm", "clock", "reminder").any { it in lower } -> "⏱️"
+        listOf("task", "todo", "to-do", "done", "saved").any { it in lower } -> "✅"
+        listOf("music", "song", "dance", "spotify").any { it in lower } -> "🎵"
+        listOf("coffee", "chai", "latte").any { it in lower } -> "☕"
+        listOf("doctor", "stethoscope", "fever", "health", "checkup").any { it in lower } -> "🩺"
+        listOf("news", "headline", "breaking", "score", "cricket").any { it in lower } -> "📰"
+        listOf("haha", "hehe", "lol", "funny", "laugh").any { it in lower } -> "😄"
+        listOf("sleep", "neend", "goodnight", "so ja").any { it in lower } -> "😴"
+        listOf("love", "heart", "pyaar", "hug").any { it in lower } -> "❤️"
+        listOf("youtube", "whatsapp", "instagram", "chrome", "calculator", "gallery", "camera").any { it in lower } -> "📱"
+        else -> null
+    }
+}
+
+private fun highlightLiveTranscript(
+    raw: String,
+    isUser: Boolean,
+    isLatest: Boolean,
+) = buildAnnotatedString {
+    if (isUser) {
+        withStyle(SpanStyle(color = MutedInk, fontWeight = FontWeight.Medium)) {
+            append("You: ")
+        }
+    }
+
+    val numColor = if (isLatest) Color(0xFFC2410C) else Color(0xFFC2410C).copy(alpha = 0.72f)
+    val kwColor = if (isLatest) Color(0xFF0F766E) else Color(0xFF0F766E).copy(alpha = 0.72f)
+
+    // Collect non-overlapping highlight spans
+    val spans = mutableListOf<Triple<Int, Int, SpanStyle>>()
+    HighlightNumberRegex.findAll(raw).forEach { m ->
+        spans.add(
+            Triple(
+                m.range.first,
+                m.range.last + 1,
+                SpanStyle(
+                    color = numColor,
+                    fontWeight = FontWeight.Bold,
+                    background = Color(0xFFFFEDD5).copy(alpha = if (isLatest) 0.85f else 0.45f),
+                ),
+            ),
+        )
+    }
+    HighlightKeywordRegex.findAll(raw).forEach { m ->
+        val start = m.range.first
+        val end = m.range.last + 1
+        if (spans.none { start < it.second && end > it.first }) {
+            spans.add(
+                Triple(
+                    start,
+                    end,
+                    SpanStyle(
+                        color = kwColor,
+                        fontWeight = FontWeight.Bold,
+                        background = Color(0xFFCCFBF1).copy(alpha = if (isLatest) 0.80f else 0.40f),
+                    ),
+                ),
+            )
+        }
+    }
+    spans.sortBy { it.first }
+
+    var cursor = 0
+    for ((start, end, style) in spans) {
+        if (start > cursor) {
+            append(raw.substring(cursor, start))
+        }
+        withStyle(style) {
+            append(raw.substring(start, end))
+        }
+        cursor = end
+    }
+    if (cursor < raw.length) {
+        append(raw.substring(cursor))
+    }
+
+    if (!isUser && isLatest) {
+        pickCaptionEmoji(raw)?.let { emoji ->
+            append(" ")
+            withStyle(SpanStyle(fontSize = 17.sp)) {
+                append(emoji)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerCountdownPill(
+    label: String,
+    remainingSec: Int,
+    isPaused: Boolean,
+    onPauseResume: () -> Unit,
+    onExtend: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val mins = remainingSec / 60
+    val secs = remainingSec % 60
+    val formatted = String.format("%02d:%02d", mins, secs)
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 24.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Timer,
+            contentDescription = "Timer",
+            tint = if (isPaused) MutedInk else RoseCoralEnd,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = if (isPaused) "$formatted · Paused" else "$formatted · $label",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = DeepInk,
+        )
+        Icon(
+            imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+            contentDescription = if (isPaused) "Resume timer" else "Pause timer",
+            tint = DeepInk,
+            modifier = Modifier
+                .size(18.dp)
+                .clickable { onPauseResume() },
+        )
+        Text(
+            text = "+5m",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = RoseCoralEnd,
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xFFFBE3D4))
+                .clickable { onExtend() }
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Cancel timer",
+            tint = MutedInk,
+            modifier = Modifier
+                .size(16.dp)
+                .clickable { onCancel() },
+        )
     }
 }
 
@@ -636,13 +945,19 @@ private fun LightStudioSubtitles(
 @Composable
 private fun ChatHistorySheet(
     messages: List<ChatMessage>,
-    onClear: () -> Unit,
+    tasks: List<KikiTask>,
+    initialTab: Int = 0,
+    onClearChats: () -> Unit,
+    onToggleTask: (String) -> Unit,
+    onDeleteTask: (String) -> Unit,
+    onClearCompletedTasks: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) } // 0 = Chats, 1 = Tasks
+    LaunchedEffect(messages.size, selectedTab) {
+        if (selectedTab == 0 && messages.isNotEmpty()) {
             listState.scrollToItem(messages.lastIndex)
         }
     }
@@ -663,17 +978,31 @@ private fun ChatHistorySheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Recent conversation",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DeepInk,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val tabItems = listOf("Chats", "Tasks (${tasks.count { !it.isDone }})")
+                    tabItems.forEachIndexed { idx, label ->
+                        val active = selectedTab == idx
+                        Text(
+                            text = label,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (active) Color.White else DeepInk,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) RoseCoralEnd else Color(0xFFF1E4E2))
+                                .clickable { selectedTab = idx }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (messages.isNotEmpty()) {
+                    if (selectedTab == 0 && messages.isNotEmpty()) {
                         Text(
                             text = "Clear",
                             fontSize = 12.sp,
@@ -683,9 +1012,21 @@ private fun ChatHistorySheet(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(Color(0xFFF1E4E2))
                                 .clickable {
-                                    onClear()
+                                    onClearChats()
                                     onDismiss()
                                 }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    } else if (selectedTab == 1 && tasks.any { it.isDone }) {
+                        Text(
+                            text = "Clean done",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RoseCoralEnd,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFFF1E4E2))
+                                .clickable { onClearCompletedTasks() }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
@@ -702,35 +1043,106 @@ private fun ChatHistorySheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(messages, key = { it.id }) { msg ->
-                    Column(
+            if (selectedTab == 0) {
+                if (messages.isEmpty()) {
+                    Text(
+                        text = "No chats yet — tap the mic or say \"Kiki\"!",
+                        fontSize = 13.5.sp,
+                        color = MutedInk,
+                        modifier = Modifier.padding(vertical = 28.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (msg.isUser) Color(0xFFFBE3D4) else Color.White)
-                            .border(1.dp, Color(0xFFEDE0DE), RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = if (msg.isUser) "You · ${msg.timestamp}" else "Kiki · ${msg.timestamp}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MutedInk,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = msg.text,
-                            fontSize = 14.5.sp,
-                            lineHeight = 20.sp,
-                            color = DeepInk,
-                        )
+                        items(messages, key = { it.id }) { msg ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (msg.isUser) Color(0xFFFBE3D4) else Color.White)
+                                    .border(1.dp, Color(0xFFEDE0DE), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = if (msg.isUser) "You · ${msg.timestamp}" else "Kiki · ${msg.timestamp}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MutedInk,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = msg.text,
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 20.sp,
+                                    color = DeepInk,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (tasks.isEmpty()) {
+                    Text(
+                        text = "No tasks yet — just say \"Task add kar: ...\"",
+                        fontSize = 13.5.sp,
+                        color = MutedInk,
+                        modifier = Modifier.padding(vertical = 28.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(tasks, key = { it.id }) { task ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, Color(0xFFEDE0DE), RoundedCornerShape(16.dp))
+                                    .clickable { onToggleTask(task.id) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (task.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                    contentDescription = if (task.isDone) "Completed" else "Pending",
+                                    tint = if (task.isDone) Color(0xFF15803D) else MutedInk,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = task.text,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (task.isDone) MutedInk.copy(alpha = 0.65f) else DeepInk,
+                                    )
+                                    if (task.createdAt.isNotBlank()) {
+                                        Text(
+                                            text = task.createdAt,
+                                            fontSize = 10.5.sp,
+                                            color = MutedInk.copy(alpha = 0.7f),
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete task",
+                                    tint = MutedInk.copy(alpha = 0.7f),
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clickable { onDeleteTask(task.id) },
+                                )
+                            }
+                        }
                     }
                 }
             }

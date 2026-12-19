@@ -50,7 +50,7 @@ class PcmAudioEngine {
     private var playbackJob: Job? = null
 
     @Volatile
-    var playbackGain: Float = 1.85f
+    var playbackGain: Float = 1.50f
 
     @Volatile
     var isMicMuted: Boolean = false

@@ -1,11 +1,14 @@
 package com.pocketdost.kiki.live
 
 import android.util.Base64
+import android.util.Log
 import com.pocketdost.kiki.BuildConfig
 import com.pocketdost.kiki.audio.PcmAudioEngine
 import com.pocketdost.kiki.model.CharacterMood
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,8 +23,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -41,6 +46,11 @@ class GeminiLiveClient(
     private val onReaction: (String) -> Unit = {},
     private val onSaveMemory: (String) -> Unit = {},
     private val onActivityChange: (String) -> Unit = {},
+    private val onSetTimer: (minutes: Int, label: String) -> Unit = { _, _ -> },
+    private val onAddTask: (text: String) -> Unit = {},
+    private val onCompleteTask: (text: String) -> Boolean = { false },
+    private val onListTasks: () -> String = { "No tasks saved right now." },
+    private val onOpenApp: (appName: String) -> Boolean = { false },
     private val onTranscript: (isUser: Boolean, text: String) -> Unit,
     private val onError: (String) -> Unit,
 ) {
@@ -58,6 +68,9 @@ class GeminiLiveClient(
     private var resumptionHandle: String? = null
     private var userInitiatedClose: Boolean = false
     private var turnHadAudio: Boolean = false
+    private var reconnectAttempts: Int = 0
+    private val maxReconnectAttempts: Int = 3
+    private var setupTimeoutJob: Job? = null
 
     fun connect(systemPrompt: String, voiceName: String = "Sulafat", captureMic: Boolean = true) {
         connectInternal(systemPrompt, voiceName, captureMic, preserveResumption = false)
@@ -101,8 +114,18 @@ class GeminiLiveClient(
             object : WebSocketListener() {
                 override fun onOpen(ws: WebSocket, response: Response) {
                     if (ws !== webSocket) return
+                    Log.d("GeminiLive", "onOpen: sending setup")
                     val setupPayload = buildSetupJson(systemPrompt, voiceName, resumeHandle)
                     ws.send(setupPayload)
+                    setupTimeoutJob?.cancel()
+                    setupTimeoutJob = scope.launch(Dispatchers.Main) {
+                        delay(12_000L)
+                        if (ws === webSocket && !isSetupDone) {
+                            Log.e("GeminiLive", "setupComplete timeout after 12s")
+                            onError("Connection timed out — tap mic to retry")
+                            disconnectInternal(notify = true, clearResumption = true, reason = "Connection timed out")
+                        }
+                    }
                 }
 
                 override fun onMessage(ws: WebSocket, text: String) {
@@ -117,8 +140,20 @@ class GeminiLiveClient(
 
                 override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                     if (ws !== webSocket) return
+                    setupTimeoutJob?.cancel()
                     val msg = t.message ?: "Live WebSocket connection failed"
+                    Log.e("GeminiLive", "onFailure: $msg (code=${response?.code})")
                     scope.launch(Dispatchers.Main) {
+                        if (!userInitiatedClose && isSetupDone && reconnectAttempts < maxReconnectAttempts) {
+                            reconnectAttempts += 1
+                            val waitMs = reconnectAttempts * 1200L
+                            cleanup(notify = false, reason = null)
+                            delay(waitMs)
+                            if (!userInitiatedClose) {
+                                openSocket(apiKey, lastSystemPrompt, lastVoiceName, resumeHandle = resumptionHandle)
+                            }
+                            return@launch
+                        }
                         onError(msg)
                         cleanup(notify = true, reason = msg)
                     }
@@ -126,10 +161,12 @@ class GeminiLiveClient(
 
                 override fun onClosed(ws: WebSocket, code: Int, reason: String) {
                     if (ws !== webSocket) return
-                    val notice = if (userInitiatedClose || code == 1000 && reason == "User ended voice session") {
-                        null
-                    } else {
-                        "Session paused — tap mic or say Kiki"
+                    setupTimeoutJob?.cancel()
+                    Log.d("GeminiLive", "onClosed: code=$code reason=$reason")
+                    val notice = when {
+                        userInitiatedClose || (code == 1000 && reason == "User ended voice session") -> null
+                        reason.isNotBlank() -> reason
+                        else -> "Session paused — tap mic or say Kiki"
                     }
                     scope.launch(Dispatchers.Main) {
                         cleanup(notify = true, reason = notice)
@@ -162,6 +199,21 @@ class GeminiLiveClient(
         return ws.send(payload.toString())
     }
 
+    fun sendImageFrame(jpegBytes: ByteArray): Boolean {
+        val ws = webSocket ?: return false
+        if (!isSetupDone || jpegBytes.isEmpty()) return false
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        val payload = buildJsonObject {
+            putJsonObject("realtimeInput") {
+                putJsonObject("video") {
+                    put("mimeType", "image/jpeg")
+                    put("data", b64)
+                }
+            }
+        }
+        return ws.send(payload.toString())
+    }
+
     fun disconnect(notify: Boolean = true) {
         userInitiatedClose = true
         disconnectInternal(notify = notify, clearResumption = true, reason = null)
@@ -178,6 +230,8 @@ class GeminiLiveClient(
     }
 
     private fun cleanup(notify: Boolean, reason: String?) {
+        setupTimeoutJob?.cancel()
+        setupTimeoutJob = null
         isSetupDone = false
         turnHadAudio = false
         webSocket = null
@@ -333,6 +387,129 @@ class GeminiLiveClient(
                                         }
                                     },
                                 )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "set_timer")
+                                        put(
+                                            "description",
+                                            "Silently starts an on-screen countdown timer or reminder when the user asks to set a timer, Pomodoro, or reminder in minutes.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("minutes") {
+                                                    put("type", "INTEGER")
+                                                    put("description", "Duration in minutes (1 to 180)")
+                                                }
+                                                putJsonObject("label") {
+                                                    put("type", "STRING")
+                                                    put("description", "Short label like Study, Water, Break, or Chai")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("minutes"))
+                                                add(JsonPrimitive("label"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "add_task")
+                                        put(
+                                            "description",
+                                            "Silently adds a short to-do item, note, or task requested by the user to their Kiki task list.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("text") {
+                                                    put("type", "STRING")
+                                                    put("description", "Short task or reminder note")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("text"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "complete_task")
+                                        put(
+                                            "description",
+                                            "Marks a matching task from the user's Kiki task list as completed.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("text") {
+                                                    put("type", "STRING")
+                                                    put("description", "Task keyword or text to mark done")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("text"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "list_tasks")
+                                        put(
+                                            "description",
+                                            "Returns the user's current saved tasks/to-dos so Kiki can read them out loud.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {}
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "open_app")
+                                        put(
+                                            "description",
+                                            "Opens ANY installed app on the user's Android phone by name (Clock, Alarm, Calculator, Camera, Gallery, Photos, Phone, Messages, Contacts, Settings, Calendar, Maps, YouTube, WhatsApp, Spotify, Instagram, Chrome, Gmail, Telegram, Paytm, PhonePe, Swiggy, Zomato, etc.). Always call this whenever the user asks to open any app.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("app_name") {
+                                                    put("type", "STRING")
+                                                    put("description", "Simple English name of the app, e.g. Clock, Calculator, WhatsApp")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("app_name"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "web_search")
+                                        put(
+                                            "description",
+                                            "Searches live web/news/weather ONLY for factual questions (weather, latest news, cricket scores, prices, dates). NEVER call web_search when the user asks to open or launch an app — call open_app instead.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("query") {
+                                                    put("type", "STRING")
+                                                    put("description", "Short, clear Google search query")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("query"))
+                                            }
+                                        }
+                                    },
+                                )
                             }
                         },
                     )
@@ -361,7 +538,11 @@ class GeminiLiveClient(
         }
 
         if (root.containsKey("setupComplete") && !isSetupDone) {
+            setupTimeoutJob?.cancel()
+            setupTimeoutJob = null
             isSetupDone = true
+            reconnectAttempts = 0
+            Log.d("GeminiLive", "setupComplete received")
             audioEngine.startPlayback(
                 scope = scope,
                 onVoiceAmplitude = { amp ->
@@ -504,47 +685,51 @@ class GeminiLiveClient(
     }
 
     private fun handleToolCalls(ws: WebSocket, functionCalls: JsonArray) {
+        val searchCalls = functionCalls.mapNotNull { el ->
+            val fc = el.jsonObject
+            if (fc["name"]?.jsonPrimitive?.content == "web_search") fc else null
+        }
+
+        if (searchCalls.isNotEmpty()) {
+            scope.launch(Dispatchers.IO) {
+                val responses = buildJsonArray {
+                    for (el in functionCalls) {
+                        val fc = el.jsonObject
+                        val id = fc["id"]?.jsonPrimitive?.content ?: ""
+                        val name = fc["name"]?.jsonPrimitive?.content ?: ""
+                        if (name == "web_search") {
+                            val query = fc["args"]?.jsonObject?.get("query")?.jsonPrimitive?.content?.trim().orEmpty()
+                            val resultText = runGoogleSearch(query)
+                            add(
+                                buildJsonObject {
+                                    put("id", id)
+                                    put("name", name)
+                                    putJsonObject("response") {
+                                        put("result", resultText)
+                                    }
+                                },
+                            )
+                        } else {
+                            add(handleSingleToolCall(fc, id, name))
+                        }
+                    }
+                }
+                val reply = buildJsonObject {
+                    putJsonObject("toolResponse") {
+                        put("functionResponses", responses)
+                    }
+                }
+                ws.send(reply.toString())
+            }
+            return
+        }
+
         val responses = buildJsonArray {
             for (el in functionCalls) {
                 val fc = el.jsonObject
                 val id = fc["id"]?.jsonPrimitive?.content ?: ""
                 val name = fc["name"]?.jsonPrimitive?.content ?: ""
-                when (name) {
-                    "set_character_mood" -> {
-                        val moodStr = fc["args"]?.jsonObject?.get("mood")?.jsonPrimitive?.content
-                        val mood = CharacterMood.fromWireName(moodStr)
-                        if (mood != null) {
-                            scope.launch(Dispatchers.Main) { onMoodChange(mood) }
-                        }
-                    }
-                    "perform_reaction" -> {
-                        val reaction = fc["args"]?.jsonObject?.get("reaction")?.jsonPrimitive?.content?.trim()
-                        if (!reaction.isNullOrEmpty()) {
-                            scope.launch(Dispatchers.Main) { onReaction(reaction.lowercase()) }
-                        }
-                    }
-                    "save_memory" -> {
-                        val fact = fc["args"]?.jsonObject?.get("fact")?.jsonPrimitive?.content?.trim()
-                        if (!fact.isNullOrEmpty()) {
-                            scope.launch(Dispatchers.Main) { onSaveMemory(fact) }
-                        }
-                    }
-                    "set_activity" -> {
-                        val act = fc["args"]?.jsonObject?.get("activity")?.jsonPrimitive?.content?.trim()
-                        if (!act.isNullOrEmpty()) {
-                            scope.launch(Dispatchers.Main) { onActivityChange(act) }
-                        }
-                    }
-                }
-                add(
-                    buildJsonObject {
-                        put("id", id)
-                        put("name", name)
-                        putJsonObject("response") {
-                            put("ok", true)
-                        }
-                    },
-                )
+                add(handleSingleToolCall(fc, id, name))
             }
         }
 
@@ -554,5 +739,188 @@ class GeminiLiveClient(
             }
         }
         ws.send(reply.toString())
+    }
+
+    private fun handleSingleToolCall(fc: JsonObject, id: String, name: String): JsonObject {
+        return when (name) {
+            "set_character_mood" -> {
+                val moodStr = fc["args"]?.jsonObject?.get("mood")?.jsonPrimitive?.content
+                val mood = CharacterMood.fromWireName(moodStr)
+                if (mood != null) scope.launch(Dispatchers.Main) { onMoodChange(mood) }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+            }
+            "perform_reaction" -> {
+                val reaction = fc["args"]?.jsonObject?.get("reaction")?.jsonPrimitive?.content?.trim()
+                if (!reaction.isNullOrEmpty()) scope.launch(Dispatchers.Main) { onReaction(reaction.lowercase()) }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+            }
+            "save_memory" -> {
+                val fact = fc["args"]?.jsonObject?.get("fact")?.jsonPrimitive?.content?.trim()
+                if (!fact.isNullOrEmpty()) scope.launch(Dispatchers.Main) { onSaveMemory(fact) }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+            }
+            "set_activity" -> {
+                val act = fc["args"]?.jsonObject?.get("activity")?.jsonPrimitive?.content?.trim()
+                if (!act.isNullOrEmpty()) scope.launch(Dispatchers.Main) { onActivityChange(act) }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+            }
+            "set_timer" -> {
+                val mins = fc["args"]?.jsonObject?.get("minutes")?.jsonPrimitive?.content?.toIntOrNull()
+                val label = fc["args"]?.jsonObject?.get("label")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "Timer" }
+                if (mins != null && mins in 1..180) scope.launch(Dispatchers.Main) { onSetTimer(mins, label) }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+            }
+            "add_task" -> {
+                val text = fc["args"]?.jsonObject?.get("text")?.jsonPrimitive?.content?.trim()
+                if (!text.isNullOrEmpty()) scope.launch(Dispatchers.Main) { onAddTask(text) }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+            }
+            "complete_task" -> {
+                val text = fc["args"]?.jsonObject?.get("text")?.jsonPrimitive?.content?.trim().orEmpty()
+                val ok = if (text.isNotEmpty()) onCompleteTask(text) else false
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", ok) } }
+            }
+            "list_tasks" -> {
+                val summary = onListTasks()
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("tasks", summary) } }
+            }
+            "open_app" -> {
+                val appName = fc["args"]?.jsonObject?.get("app_name")?.jsonPrimitive?.content?.trim().orEmpty()
+                val opened = if (appName.isNotEmpty()) onOpenApp(appName) else false
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", opened) } }
+            }
+            else -> buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
+        }
+    }
+
+    private fun runGoogleSearch(query: String): String {
+        val q = query.trim()
+        if (q.isBlank()) return "Empty search query."
+        val lower = q.lowercase()
+
+        // 1. Live weather via free wttr.in endpoint
+        val isWeather = listOf("weather", "mausam", "temperature", "temp ", "rain", "barish", "forecast", "humidity").any { it in lower }
+        if (isWeather) {
+            val city = extractCityFromWeatherQuery(q)
+            val encodedCity = java.net.URLEncoder.encode(city, "UTF-8")
+            val weatherUrl = if (city.isNotBlank()) "https://wttr.in/$encodedCity?format=3" else "https://wttr.in/?format=3"
+            val weatherRes = fetchPlainText(weatherUrl)
+            if (!weatherRes.isNullOrBlank()) {
+                Log.d("GeminiLive", "wttr.in OK: $weatherRes")
+                return "Current live weather: $weatherRes"
+            }
+        }
+
+        // 2. Live news / headlines / topics via Google News RSS (free, instant, India-aware)
+        val isGeneralNews = listOf("latest news", "today news", "news today", "headlines", "breaking news", "aaj ki news", "taza khabar").any { it in lower }
+        val rssUrl = if (isGeneralNews) {
+            "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"
+        } else {
+            val encoded = java.net.URLEncoder.encode(q, "UTF-8")
+            "https://news.google.com/rss/search?q=$encoded&hl=en-IN&gl=IN&ceid=IN:en"
+        }
+        val rssTitles = fetchGoogleNewsHeadlines(rssUrl, limit = 4)
+        if (rssTitles.isNotEmpty()) {
+            val joined = rssTitles.joinToString(" | ")
+            Log.d("GeminiLive", "Google News RSS OK: $joined")
+            return "Live results from Google News: $joined"
+        }
+
+        // 3. Fallback to Gemini REST google_search grounding (uses gemini-3.8-flash if quota permits)
+        val apiKey = BuildConfig.GEMINI_API_KEY.trim()
+        if (apiKey.isNotEmpty()) {
+            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=$apiKey"
+            val bodyJson = buildJsonObject {
+                putJsonArray("contents") {
+                    add(
+                        buildJsonObject {
+                            putJsonArray("parts") {
+                                add(buildJsonObject { put("text", "Give a crisp 2-sentence factual answer with latest info for: $q") })
+                            }
+                        },
+                    )
+                }
+                putJsonArray("tools") {
+                    add(buildJsonObject { putJsonObject("google_search") {} })
+                }
+            }
+            val geminiRes = runCatching {
+                val req = Request.Builder()
+                    .url(endpoint)
+                    .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        Log.e("GeminiLive", "web_search gemini HTTP ${resp.code}")
+                        return@use null
+                    }
+                    val root = json.parseToJsonElement(raw).jsonObject
+                    root["candidates"]?.jsonArray
+                        ?.firstOrNull()?.jsonObject
+                        ?.get("content")?.jsonObject
+                        ?.get("parts")?.jsonArray
+                        ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }
+                        ?.joinToString(" ")
+                        ?.trim()
+                }
+            }.getOrNull()
+            if (!geminiRes.isNullOrBlank()) return geminiRes
+        }
+
+        return "Could not fetch live search info right now."
+    }
+
+    private fun extractCityFromWeatherQuery(raw: String): String {
+        val cleaned = raw
+            .replace(Regex("(?i)\\b(weather|in|at|of|today|mausam|temperature|temp|forecast|ka|ki|ke|kaisa|hai|kya|bata|batao|live|current|now|humidity|rain|barish)\\b"), " ")
+            .replace(Regex("[^a-zA-Z\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return cleaned.take(32)
+    }
+
+    private fun fetchPlainText(url: String): String? {
+        return runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "curl/8.0")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body?.string()?.trim()?.takeIf { it.isNotBlank() && it.length < 200 }
+            }
+        }.getOrNull()
+    }
+
+    private fun fetchGoogleNewsHeadlines(rssUrl: String, limit: Int): List<String> {
+        return runCatching {
+            val req = Request.Builder()
+                .url(rssUrl)
+                .header("User-Agent", "Mozilla/5.0")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val xml = resp.body?.string().orEmpty()
+                val itemRegex = Regex("<item>.*?<title>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</title>", RegexOption.DOT_MATCHES_ALL)
+                itemRegex.findAll(xml)
+                    .map { m ->
+                        m.groupValues[1]
+                            .replace("&amp;", "&")
+                            .replace("&quot;", "\"")
+                            .replace("&#39;", "'")
+                            .replace("&apos;", "'")
+                            .trim()
+                    }
+                    .filter { it.isNotBlank() }
+                    .take(limit)
+                    .toList()
+            }
+        }.getOrElse {
+            Log.e("GeminiLive", "RSS fetch error: ${it.message}")
+            emptyList()
+        }
     }
 }

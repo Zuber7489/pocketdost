@@ -68,7 +68,8 @@ fun KikiRiveStage(
 
         LaunchedEffect(firstFrameReady) {
             if (firstFrameReady) {
-                webViewRef?.animate()?.alpha(1f)?.setDuration(200L)?.start()
+                kotlinx.coroutines.delay(90L)
+                webViewRef?.visibility = View.VISIBLE
             }
         }
 
@@ -106,8 +107,8 @@ fun KikiRiveStage(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
                     setBackgroundColor(AndroidColor.TRANSPARENT)
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    alpha = 0f
+                    setLayerType(View.LAYER_TYPE_NONE, null)
+                    visibility = View.INVISIBLE
                     isHorizontalScrollBarEnabled = false
                     isVerticalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER

@@ -1,0 +1,867 @@
+package com.pocketdost.kiki.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pocketdost.kiki.BuildConfig
+import com.pocketdost.kiki.model.ChatMessage
+import com.pocketdost.kiki.model.KikiTask
+import com.pocketdost.kiki.model.KikiVoice
+
+enum class KikiRoute {
+    HOME,
+    SETTINGS,
+    ACCOUNT,
+    HISTORY,
+    TASKS,
+    MEMORIES,
+    VOICE,
+    CAPABILITIES,
+}
+
+private val PageBg = Color(0xFFFAF3F2)
+private val CardBg = Color.White
+private val CardBorder = Color(0xFFEDE0DE)
+private val ActiveTint = Color(0xFFFBE3D4)
+private val ActiveBorder = Color(0xFFE89B74)
+private val IconBg = Color(0xFFF5E9E6)
+private val DeepInk = Color(0xFF171314)
+private val MutedInk = Color(0xFF6B5E61)
+private val AccentCoral = Color(0xFFCB5E58)
+
+@Composable
+private fun PageTopBar(
+    title: String,
+    onBack: () -> Unit,
+    trailingActionText: String? = null,
+    onTrailingAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(CardBg)
+                .border(1.dp, CardBorder, CircleShape)
+                .clickable { onBack() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                tint = DeepInk,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = title,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = DeepInk,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailingActionText != null && onTrailingAction != null) {
+            Text(
+                text = trailingActionText,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AccentCoral,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFFF1E4E2))
+                    .clickable { onTrailingAction() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageGroup(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(
+            text = title,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = MutedInk,
+            modifier = Modifier.padding(start = 6.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(CardBg)
+                .border(1.dp, CardBorder, RoundedCornerShape(18.dp)),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PageNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    badge: String? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(IconBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = title, tint = DeepInk, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+            Text(subtitle, fontSize = 12.sp, color = MutedInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (badge != null) {
+            Text(
+                text = badge,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(CircleShape)
+                    .background(AccentCoral)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MutedInk, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun PageToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(IconBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = title, tint = DeepInk, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+            Text(subtitle, fontSize = 12.sp, color = MutedInk)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = ActiveBorder,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0xFFD9C7C5),
+            ),
+        )
+    }
+}
+
+@Composable
+fun SettingsPage(
+    userName: String,
+    selectedVoice: KikiVoice,
+    showSubtitles: Boolean,
+    wakeWordEnabled: Boolean,
+    memoriesCount: Int,
+    messageCount: Int,
+    pendingTaskCount: Int,
+    onBack: () -> Unit,
+    onNavigate: (KikiRoute) -> Unit,
+    onToggleSubtitles: (Boolean) -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding(),
+    ) {
+        PageTopBar(title = "Settings", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            PageGroup("ACCOUNT") {
+                val initial = userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigate(KikiRoute.ACCOUNT) }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(ActiveTint)
+                            .border(1.5.dp, ActiveBorder, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(initial, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DeepInk)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(userName.ifBlank { "Yaar" }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DeepInk)
+                        Text("Edit profile & display name", fontSize = 12.sp, color = MutedInk)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MutedInk, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            PageGroup("ACTIVITY & DATA") {
+                PageNavRow(
+                    icon = Icons.Rounded.History,
+                    title = "Chat History",
+                    subtitle = if (messageCount == 0) "No conversations yet" else "$messageCount messages saved",
+                    onClick = { onNavigate(KikiRoute.HISTORY) },
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                PageNavRow(
+                    icon = Icons.Rounded.Checklist,
+                    title = "Tasks & To-Dos",
+                    subtitle = if (pendingTaskCount == 0) "All caught up" else "$pendingTaskCount pending",
+                    badge = if (pendingTaskCount > 0) pendingTaskCount.toString() else null,
+                    onClick = { onNavigate(KikiRoute.TASKS) },
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                PageNavRow(
+                    icon = Icons.Rounded.Psychology,
+                    title = "What Kiki Remembers",
+                    subtitle = if (memoriesCount == 0) "No saved facts yet" else "$memoriesCount facts saved",
+                    onClick = { onNavigate(KikiRoute.MEMORIES) },
+                )
+            }
+
+            PageGroup("VOICE & PREFERENCES") {
+                PageNavRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = "Kiki's Voice",
+                    subtitle = "${selectedVoice.wireName} · ${selectedVoice.vibe}",
+                    onClick = { onNavigate(KikiRoute.VOICE) },
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                PageToggleRow(
+                    icon = Icons.Rounded.ClosedCaption,
+                    title = "Live Captions",
+                    subtitle = "Auto-fade after speech",
+                    checked = showSubtitles,
+                    onCheckedChange = onToggleSubtitles,
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                PageToggleRow(
+                    icon = Icons.Rounded.Mic,
+                    title = "Say \"Kiki\" to Wake",
+                    subtitle = "Hands-free when app is open",
+                    checked = wakeWordEnabled,
+                    onCheckedChange = onToggleWakeWord,
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                val ctx = LocalContext.current
+                val overlayAllowed = remember { Settings.canDrawOverlays(ctx) }
+                PageNavRow(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    title = "Background App Launch",
+                    subtitle = if (overlayAllowed) "Allowed · also enable Background pop-ups on Oppo/Realme" else "Tap to enable Display over other apps",
+                    onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${ctx.packageName}"),
+                        )
+                        runCatching { ctx.startActivity(intent) }
+                    },
+                )
+            }
+
+            PageGroup("EXPLORE") {
+                PageNavRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "What Kiki Can Do",
+                    subtitle = "Search, weather, news, timers, tasks & apps",
+                    onClick = { onNavigate(KikiRoute.CAPABILITIES) },
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Kiki · Pocket Dost", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MutedInk)
+                Text("v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MutedInk.copy(alpha = 0.75f))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+fun AccountPage(
+    userName: String,
+    isLiveActive: Boolean,
+    onUserNameChange: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        PageTopBar(title = "Account", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            val initial = userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y"
+            Box(
+                modifier = Modifier
+                    .size(86.dp)
+                    .clip(CircleShape)
+                    .background(ActiveTint)
+                    .border(2.dp, ActiveBorder, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(initial, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = DeepInk)
+            }
+
+            PageGroup("DISPLAY NAME") {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("What should Kiki call you?", fontSize = 12.sp, color = MutedInk)
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PageBg)
+                            .border(1.dp, ActiveBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        BasicTextField(
+                            value = userName,
+                            onValueChange = onUserNameChange,
+                            singleLine = true,
+                            cursorBrush = SolidColor(ActiveBorder),
+                            textStyle = TextStyle(color = DeepInk, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (isLiveActive) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Takes effect on the next voice session.", fontSize = 11.5.sp, color = MutedInk)
+                    }
+                }
+            }
+
+            PageGroup("STORAGE") {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Private on-device profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+                    Text(
+                        "Your name, chat history, tasks, and memories stay stored locally on your phone.",
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = MutedInk,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HistoryPage(
+    messages: List<ChatMessage>,
+    onClear: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding(),
+    ) {
+        PageTopBar(
+            title = "Chat History",
+            onBack = onBack,
+            trailingActionText = if (messages.isNotEmpty()) "Clear" else null,
+            onTrailingAction = if (messages.isNotEmpty()) onClear else null,
+        )
+
+        if (messages.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.History, contentDescription = null, tint = MutedInk.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
+                    Text("No conversations yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+                    Text("Tap the mic or say \"Kiki\" to start talking.", fontSize = 13.sp, color = MutedInk)
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(messages, key = { it.id }) { msg ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (msg.isUser) ActiveTint else CardBg)
+                            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                    ) {
+                        Text(
+                            text = if (msg.isUser) "You · ${msg.timestamp}" else "Kiki · ${msg.timestamp}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MutedInk,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(text = msg.text, fontSize = 14.5.sp, lineHeight = 20.sp, color = DeepInk)
+                    }
+                }
+                item { Spacer(Modifier.height(14.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun TasksPage(
+    tasks: List<KikiTask>,
+    onAddTask: (String) -> Unit,
+    onToggleTask: (String) -> Unit,
+    onDeleteTask: (String) -> Unit,
+    onClearCompleted: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        PageTopBar(
+            title = "Tasks & To-Dos",
+            onBack = onBack,
+            trailingActionText = if (tasks.any { it.isDone }) "Clean done" else null,
+            onTrailingAction = if (tasks.any { it.isDone }) onClearCompleted else null,
+        )
+
+        // Manual quick add bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardBg)
+                    .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                if (draft.isEmpty()) {
+                    Text("Add a task or say \"Task add kar...\"", fontSize = 14.sp, color = MutedInk.copy(alpha = 0.65f))
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(ActiveBorder),
+                    textStyle = TextStyle(color = DeepInk, fontSize = 14.5.sp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(AccentCoral)
+                    .clickable {
+                        if (draft.isNotBlank()) {
+                            onAddTask(draft)
+                            draft = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Add task", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        if (tasks.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Checklist, contentDescription = null, tint = MutedInk.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
+                    Text("No tasks yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+                    Text("Add one above or ask Kiki by voice.", fontSize = 13.sp, color = MutedInk)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                items(tasks, key = { it.id }) { task ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardBg)
+                            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                            .clickable { onToggleTask(task.id) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (task.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (task.isDone) Color(0xFF15803D) else MutedInk,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = task.text,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (task.isDone) MutedInk.copy(alpha = 0.6f) else DeepInk,
+                            )
+                            if (task.createdAt.isNotBlank()) {
+                                Text(task.createdAt, fontSize = 11.sp, color = MutedInk.copy(alpha = 0.7f))
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete",
+                            tint = MutedInk.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { onDeleteTask(task.id) },
+                        )
+                    }
+                }
+                item { Spacer(Modifier.height(14.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun MemoriesPage(
+    memories: List<String>,
+    onDeleteMemory: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding(),
+    ) {
+        PageTopBar(
+            title = "What Kiki Remembers",
+            onBack = onBack,
+            trailingActionText = if (memories.isNotEmpty()) "Clear all" else null,
+            onTrailingAction = if (memories.isNotEmpty()) onClearAll else null,
+        )
+
+        if (memories.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Psychology, contentDescription = null, tint = MutedInk.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
+                    Text("Nothing remembered yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+                    Text("Share facts or preferences while talking to Kiki.", fontSize = 13.sp, color = MutedInk)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                items(memories) { fact ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardBg)
+                            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(fact, fontSize = 14.sp, color = DeepInk, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(10.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Forget",
+                            tint = MutedInk,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { onDeleteMemory(fact) },
+                        )
+                    }
+                }
+                item { Spacer(Modifier.height(14.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun VoicePage(
+    selectedVoice: KikiVoice,
+    previewingVoice: KikiVoice?,
+    isLiveActive: Boolean,
+    onSelectVoice: (KikiVoice) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding(),
+    ) {
+        PageTopBar(title = "Kiki's Voice", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (isLiveActive) "Tap a voice to switch live." else "Tap any voice to hear a preview.",
+                fontSize = 13.sp,
+                color = MutedInk,
+            )
+            KikiVoice.entries.forEach { voice ->
+                val selected = voice == selectedVoice
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) ActiveTint else CardBg)
+                        .border(if (selected) 1.8.dp else 1.dp, if (selected) ActiveBorder else CardBorder, RoundedCornerShape(18.dp))
+                        .clickable { onSelectVoice(voice) }
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) Color.White else IconBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = if (selected) AccentCoral else DeepInk, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(voice.wireName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DeepInk)
+                        Text(
+                            text = if (previewingVoice == voice) "Playing sample..." else voice.vibe,
+                            fontSize = 12.5.sp,
+                            color = if (previewingVoice == voice) AccentCoral else MutedInk,
+                        )
+                    }
+                    if (selected) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = AccentCoral, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CapabilitiesPage(onBack: () -> Unit) {
+    val items = listOf(
+        Triple(Icons.Rounded.Public, "Live Weather & News", "Say: \"Aaj Indore ka weather bata\" or \"Latest news bata\""),
+        Triple(Icons.Rounded.Timer, "Background Timers", "Say: \"25 min study timer laga\" — Pause, +5m & alarm notification"),
+        Triple(Icons.Rounded.Checklist, "Tasks & Notes", "Say: \"Task add kar: electricity bill\" or \"Mere tasks batao\""),
+        Triple(Icons.AutoMirrored.Rounded.OpenInNew, "Open Phone Apps", "Say: \"YouTube, WhatsApp, Spotify ya Settings khol do\""),
+        Triple(Icons.Rounded.Videocam, "Camera Peek Vision", "During a call, tap the Camera button and show anything"),
+        Triple(Icons.Rounded.AutoAwesome, "3D Reactions & Modes", "Say: \"Stethoscope pahno\", \"Coffee piyo\", \"Dance\", \"Haso\""),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding(),
+    ) {
+        PageTopBar(title = "What Kiki Can Do", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items.forEach { (icon, title, desc) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(CardBg)
+                        .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(IconBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = title, tint = AccentCoral, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DeepInk)
+                        Spacer(Modifier.height(2.dp))
+                        Text(desc, fontSize = 12.5.sp, lineHeight = 18.sp, color = MutedInk)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}

@@ -4,15 +4,8 @@ import kotlinx.serialization.Serializable
 
 enum class ActiveMode(val label: String) {
     CHITCHAT("Chitchat"),
-    VENT("Dil Ki Baat"),
     STUDY_BUDDY("Study Buddy"),
     DOCTOR("Doctor"),
-}
-
-enum class StudyPhase {
-    IDLE,
-    FOCUS,
-    BREAK,
 }
 
 enum class KikiVoice(val wireName: String, val vibe: String) {
@@ -27,26 +20,15 @@ enum class KikiVoice(val wireName: String, val vibe: String) {
     }
 }
 
-enum class SpeakerGain(val label: String, val ratioLabel: String, val multiplier: Float) {
-    NATURAL("Normal", "1.0x", 1.0f),
-    BOOSTED("Boost", "1.85x", 1.85f),
-    MAX("Max", "2.5x", 2.5f);
-
-    companion object {
-        fun fromName(value: String?): SpeakerGain =
-            entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: BOOSTED
-    }
-}
-
 @Serializable
-enum class CharacterMood(val wireName: String, val riveIndex: Float) {
-    HAPPY("happy", 0f),
-    EXCITED("excited", 1f),
-    LISTENING("listening", 2f),
-    THINKING("thinking", 3f),
-    COMFORTING("comforting", 4f),
-    SLEEPY("sleepy", 5f),
-    PLAYFUL("playful", 6f);
+enum class CharacterMood(val wireName: String) {
+    HAPPY("happy"),
+    EXCITED("excited"),
+    LISTENING("listening"),
+    THINKING("thinking"),
+    COMFORTING("comforting"),
+    SLEEPY("sleepy"),
+    PLAYFUL("playful");
 
     companion object {
         fun fromWireName(value: String?): CharacterMood? =
@@ -56,10 +38,8 @@ enum class CharacterMood(val wireName: String, val riveIndex: Float) {
 
 data class UserContext(
     val userName: String = "Yaar",
-    val streakDays: Int = 3,
     val activeMode: ActiveMode = ActiveMode.CHITCHAT,
     val memories: List<String> = emptyList(),
-    val studyPhase: StudyPhase = StudyPhase.IDLE,
 )
 
 @Serializable
@@ -70,4 +50,12 @@ data class ChatMessage(
     val timestamp: String,
     val mood: CharacterMood? = null,
     val isTranscript: Boolean = false,
+)
+
+@Serializable
+data class KikiTask(
+    val id: String,
+    val text: String,
+    val isDone: Boolean = false,
+    val createdAt: String = "",
 )
