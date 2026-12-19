@@ -1,5 +1,7 @@
-▁K I K I :1.6 #0.28
-▁HE Y ▁K I K I :1.2 #0.20
-▁HI ▁K I K I :1.2 #0.20
-▁OKAY ▁K I K I :1.2 #0.20
-▁O K ▁K I K I :1.2 #0.20
+▁K I K I :2.0 #0.15
+▁HE Y ▁K I K I :1.8 #0.12
+▁HE L L O ▁K I K I :1.8 #0.12
+▁HI ▁K I K I :1.8 #0.12
+▁O K A Y ▁K I K I :1.8 #0.12
+▁O K ▁K I K I :1.8 #0.12
+▁O Y E ▁K I K I :1.8 #0.12

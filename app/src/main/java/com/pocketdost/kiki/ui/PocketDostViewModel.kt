@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -52,6 +53,7 @@ data class PocketDostUiState(
     val showSubtitles: Boolean = true,
     val captionsVisible: Boolean = false,
     val wakeWordEnabled: Boolean = true,
+    val wakePhrase: String = "Hey Kiki",
     val isWakeWordListening: Boolean = false,
     val isMicMuted: Boolean = false,
     val isVisionActive: Boolean = false,
@@ -81,6 +83,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         const val KEY_VOICE_NAME = "voice_name"
         const val KEY_SHOW_SUBTITLES = "show_subtitles"
         const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
+        const val KEY_WAKE_PHRASE = "wake_phrase"
         const val KEY_MEMORIES = "auto_memories"
         const val KEY_CHAT_HISTORY = "chat_history_v1"
         const val KEY_TASKS = "kiki_tasks_v1"
@@ -245,6 +248,9 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         onSetTimer = { minutes, label ->
             startVoiceTimer(minutes, label)
         },
+        onSetAlarm = { hour, minute, label ->
+            setPhoneAlarm(hour, minute, label)
+        },
         onAddTask = { text ->
             addTask(text)
         },
@@ -256,6 +262,18 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         },
         onOpenApp = { appName ->
             openApp(appName)
+        },
+        onPlayMusic = { query, appHint ->
+            playMusicAction(query, appHint)
+        },
+        onSearchYouTube = { query ->
+            searchYouTubeAction(query)
+        },
+        onNavigateMaps = { origin, destination ->
+            navigateMapsAction(origin, destination)
+        },
+        onOpenBrowserSearch = { query ->
+            openBrowserSearchAction(query)
         },
         onTranscript = { isUser, text ->
             appendMessage(isUser = isUser, text = text)
@@ -270,6 +288,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         val voice = KikiVoice.fromWireName(prefs.getString(KEY_VOICE_NAME, null))
         val showSubtitles = prefs.getBoolean(KEY_SHOW_SUBTITLES, true)
         val wakeWordEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, true)
+        val wakePhrase = prefs.getString(KEY_WAKE_PHRASE, "Hey Kiki")?.takeIf { it.isNotBlank() } ?: "Hey Kiki"
         val memRaw = prefs.getString(KEY_MEMORIES, null)
         val memories = memRaw?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         val savedHistory = prefs.getString(KEY_CHAT_HISTORY, null)?.let { raw ->
@@ -284,6 +303,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             voice = voice,
             showSubtitles = showSubtitles,
             wakeWordEnabled = wakeWordEnabled,
+            wakePhrase = wakePhrase,
             messages = savedHistory,
             tasks = savedTasks,
         )
@@ -331,6 +351,50 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             .remove(TimerAlarmReceiver.KEY_TIMER_LABEL)
             .remove(TimerAlarmReceiver.KEY_TIMER_PAUSED_SEC)
             .apply()
+    }
+
+    private fun setPhoneAlarm(hour: Int, minute: Int, label: String): Boolean {
+        val app = getApplication<Application>()
+        val formattedTime = String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
+        val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(AlarmClock.EXTRA_HOUR, hour)
+            putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            putExtra(AlarmClock.EXTRA_MESSAGE, label)
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        val bundle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                )
+                .toBundle()
+        } else {
+            null
+        }
+
+        val canResolve = alarmIntent.resolveActivity(app.packageManager) != null
+        if (!canResolve) {
+            showSessionNotice("No Clock app found for alarm")
+            return false
+        }
+
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val ok = runCatching {
+                app.startActivity(alarmIntent, bundle)
+                true
+            }.onFailure { err ->
+                android.util.Log.e("KikiLaunch", "set_alarm failed: ${err.message}")
+            }.getOrDefault(false)
+
+            if (!ok) {
+                alarmIntent.putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                postOpenAppNotification(alarmIntent, "Alarm $formattedTime")
+            }
+        }
+        showSessionNotice("Alarm set for $formattedTime · $label")
+        return true
     }
 
     private fun startVoiceTimer(minutes: Int, label: String) {
@@ -568,6 +632,107 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         return false
     }
 
+    private fun playMusicAction(query: String, appHint: String): Boolean {
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        val q = query.trim()
+        val hint = appHint.lowercase(Locale.ROOT)
+        val encoded = Uri.encode(q)
+
+        val candidates = mutableListOf<Intent>()
+        // Direct Spotify play/search if installed
+        if (hint.contains("spotify") || (hint.isBlank() && pm.getLaunchIntentForPackage("com.spotify.music") != null)) {
+            candidates.add(
+                Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                    setPackage("com.spotify.music")
+                    putExtra(SearchManager.QUERY, q)
+                    putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                },
+            )
+            candidates.add(
+                Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:$encoded")).apply {
+                    setPackage("com.spotify.music")
+                },
+            )
+        }
+        // YouTube Music if installed
+        if (hint.contains("ytmusic") || hint.contains("youtube music")) {
+            candidates.add(
+                Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                    setPackage("com.google.android.apps.youtube.music")
+                    putExtra(SearchManager.QUERY, q)
+                },
+            )
+        }
+        // Generic media play from search
+        candidates.add(
+            Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                putExtra(SearchManager.QUERY, q)
+            },
+        )
+        // Universal fallback: YouTube search
+        candidates.add(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$encoded")),
+        )
+
+        val intent = candidates.firstOrNull { it.resolveActivity(pm) != null } ?: candidates.last()
+        return tryStartAppIntent(intent, "Music: $q")
+    }
+
+    private fun searchYouTubeAction(query: String): Boolean {
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        val q = query.trim()
+        val encoded = Uri.encode(q)
+        val ytAppIntent = Intent(Intent.ACTION_SEARCH).apply {
+            setPackage("com.google.android.youtube")
+            putExtra(SearchManager.QUERY, q)
+        }
+        val intent = if (ytAppIntent.resolveActivity(pm) != null) {
+            ytAppIntent
+        } else {
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$encoded"))
+        }
+        return tryStartAppIntent(intent, "YouTube: $q")
+    }
+
+    private fun navigateMapsAction(origin: String, destination: String): Boolean {
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        val orig = origin.trim()
+        val dest = destination.trim()
+        val encodedDest = Uri.encode(dest)
+
+        val uri = if (orig.isNotBlank()) {
+            val encodedOrig = Uri.encode(orig)
+            Uri.parse("https://www.google.com/maps/dir/?api=1&origin=$encodedOrig&destination=$encodedDest")
+        } else {
+            Uri.parse("geo:0,0?q=$encodedDest")
+        }
+
+        val mapsIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        val intent = if (mapsIntent.resolveActivity(pm) != null) {
+            mapsIntent
+        } else {
+            val webUri = if (orig.isNotBlank()) {
+                Uri.parse("https://www.google.com/maps/dir/?api=1&origin=${Uri.encode(orig)}&destination=$encodedDest")
+            } else {
+                Uri.parse("https://www.google.com/maps/search/?api=1&query=$encodedDest")
+            }
+            Intent(Intent.ACTION_VIEW, webUri)
+        }
+        val label = if (orig.isNotBlank()) "$orig → $dest" else dest
+        return tryStartAppIntent(intent, "Maps: $label")
+    }
+
+    private fun openBrowserSearchAction(query: String): Boolean {
+        val encoded = Uri.encode(query.trim())
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))
+        return tryStartAppIntent(intent, "Search: $query")
+    }
+
     private fun tryStartAppIntent(intent: Intent, label: String): Boolean {
         val app = getApplication<Application>()
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
@@ -743,6 +908,24 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         syncWakeWordState()
     }
 
+    fun updateWakePhrase(rawPhrase: String) {
+        val clean = rawPhrase.replace(Regex("[^a-zA-Z\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(24)
+            .ifBlank { "Hey Kiki" }
+        prefs.edit().putString(KEY_WAKE_PHRASE, clean).apply()
+        _uiState.update { it.copy(wakePhrase = clean) }
+        if (_uiState.value.wakeWordEnabled && !_uiState.value.isLiveConnected && !_uiState.value.isLiveConnecting) {
+            wakeWordEngine.stop(waitForRelease = false)
+            viewModelScope.launch {
+                delay(180)
+                syncWakeWordState()
+            }
+        }
+        showSessionNotice("Wake phrase set: \"$clean\"")
+    }
+
     private fun syncWakeWordState() {
         val state = _uiState.value
         val shouldListen = isInForeground &&
@@ -755,6 +938,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         if (shouldListen) {
             wakeWordEngine.start(
                 scope = viewModelScope,
+                customPhrase = state.wakePhrase,
                 onKeywordDetected = {
                     val cur = _uiState.value
                     if (!cur.isLiveConnected && !cur.isLiveConnecting) {

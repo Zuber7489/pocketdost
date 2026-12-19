@@ -82,6 +82,7 @@ enum class KikiRoute {
     TASKS,
     MEMORIES,
     VOICE,
+    WAKE_PHRASE,
     CAPABILITIES,
 }
 
@@ -266,6 +267,7 @@ fun SettingsPage(
     selectedVoice: KikiVoice,
     showSubtitles: Boolean,
     wakeWordEnabled: Boolean,
+    wakePhrase: String,
     memoriesCount: Int,
     messageCount: Int,
     pendingTaskCount: Int,
@@ -359,10 +361,17 @@ fun SettingsPage(
                 HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
                 PageToggleRow(
                     icon = Icons.Rounded.Mic,
-                    title = "Say \"Kiki\" to Wake",
-                    subtitle = "Hands-free when app is open",
+                    title = "Voice Wake Activation",
+                    subtitle = if (wakeWordEnabled) "Say \"$wakePhrase\" when app is open" else "Off · tap mic to talk",
                     checked = wakeWordEnabled,
                     onCheckedChange = onToggleWakeWord,
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                PageNavRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = "Custom Wake Phrase",
+                    subtitle = "Currently: \"$wakePhrase\"",
+                    onClick = { onNavigate(KikiRoute.WAKE_PHRASE) },
                 )
                 HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
                 val ctx = LocalContext.current
@@ -557,6 +566,17 @@ fun TasksPage(
     onBack: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(0) } // 0 = All, 1 = Pending, 2 = Done
+    val pendingCount = remember(tasks) { tasks.count { !it.isDone } }
+    val doneCount = remember(tasks) { tasks.count { it.isDone } }
+    val filteredTasks = remember(tasks, filter) {
+        when (filter) {
+            1 -> tasks.filter { !it.isDone }
+            2 -> tasks.filter { it.isDone }
+            else -> tasks
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -565,11 +585,41 @@ fun TasksPage(
             .imePadding(),
     ) {
         PageTopBar(
-            title = "Tasks & To-Dos",
+            title = "Tasks",
             onBack = onBack,
-            trailingActionText = if (tasks.any { it.isDone }) "Clean done" else null,
-            onTrailingAction = if (tasks.any { it.isDone }) onClearCompleted else null,
+            trailingActionText = if (doneCount > 0) "Clean done" else null,
+            onTrailingAction = if (doneCount > 0) onClearCompleted else null,
         )
+
+        // Filter chips: All | Pending | Done
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                Triple(0, "All", tasks.size),
+                Triple(1, "Pending", pendingCount),
+                Triple(2, "Done", doneCount),
+            ).forEach { (id, label, count) ->
+                val active = filter == id
+                Text(
+                    text = "$label ($count)",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (active) Color.White else DeepInk,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) AccentCoral else CardBg)
+                        .border(1.dp, if (active) AccentCoral else CardBorder, RoundedCornerShape(999.dp))
+                        .clickable { filter = id }
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         // Manual quick add bar
         Row(
@@ -618,12 +668,25 @@ fun TasksPage(
 
         Spacer(Modifier.height(8.dp))
 
-        if (tasks.isEmpty()) {
+        if (filteredTasks.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.Checklist, contentDescription = null, tint = MutedInk.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
-                    Text("No tasks yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
-                    Text("Add one above or ask Kiki by voice.", fontSize = 13.sp, color = MutedInk)
+                    Text(
+                        text = when (filter) {
+                            1 -> "All caught up!"
+                            2 -> "No completed tasks yet"
+                            else -> "No tasks yet"
+                        },
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DeepInk,
+                    )
+                    Text(
+                        text = if (filter == 0) "Add one above or ask Kiki by voice." else "Switch tabs to view other tasks.",
+                        fontSize = 13.sp,
+                        color = MutedInk,
+                    )
                 }
             }
         } else {
@@ -634,7 +697,7 @@ fun TasksPage(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                items(tasks, key = { it.id }) { task ->
+                items(filteredTasks, key = { it.id }) { task ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -802,6 +865,108 @@ fun VoicePage(
                     }
                     if (selected) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = AccentCoral, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WakePhrasePage(
+    currentPhrase: String,
+    onSavePhrase: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var draft by remember(currentPhrase) { mutableStateOf(currentPhrase) }
+    val presets = listOf("Hey Kiki", "Hello Kiki", "Oye Kiki", "Suno Kiki", "Kiki", "Hey Buddy")
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        PageTopBar(
+            title = "Wake Phrase",
+            onBack = onBack,
+            trailingActionText = "Save",
+            onTrailingAction = {
+                if (draft.isNotBlank()) {
+                    onSavePhrase(draft)
+                    onBack()
+                }
+            },
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            PageGroup("CUSTOM PHRASE") {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "What should activate Kiki?",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MutedInk,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PageBg)
+                            .border(1.dp, ActiveBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        if (draft.isEmpty()) {
+                            Text("e.g. Hey Kiki, Hello Kiki, Jarvis", fontSize = 14.5.sp, color = MutedInk.copy(alpha = 0.6f))
+                        }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(24) },
+                            singleLine = true,
+                            cursorBrush = SolidColor(ActiveBorder),
+                            textStyle = TextStyle(color = DeepInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Text(
+                        text = "Tip: Kiki automatically recognizes \"Hey\", \"Hello\", \"Hi\", \"OK\", and \"Oye\" before your base name too.",
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = MutedInk,
+                    )
+                }
+            }
+
+            PageGroup("QUICK PRESETS") {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    presets.chunked(2).forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { preset ->
+                                val selected = draft.equals(preset, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) ActiveTint else PageBg)
+                                        .border(if (selected) 1.5.dp else 1.dp, if (selected) ActiveBorder else CardBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            draft = preset
+                                            onSavePhrase(preset)
+                                        }
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(preset, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
+                                }
+                            }
+                        }
                     }
                 }
             }

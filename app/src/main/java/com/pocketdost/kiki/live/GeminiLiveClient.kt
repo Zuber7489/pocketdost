@@ -47,10 +47,15 @@ class GeminiLiveClient(
     private val onSaveMemory: (String) -> Unit = {},
     private val onActivityChange: (String) -> Unit = {},
     private val onSetTimer: (minutes: Int, label: String) -> Unit = { _, _ -> },
+    private val onSetAlarm: (hour: Int, minute: Int, label: String) -> Boolean = { _, _, _ -> false },
     private val onAddTask: (text: String) -> Unit = {},
     private val onCompleteTask: (text: String) -> Boolean = { false },
     private val onListTasks: () -> String = { "No tasks saved right now." },
     private val onOpenApp: (appName: String) -> Boolean = { false },
+    private val onPlayMusic: (query: String, app: String) -> Boolean = { _, _ -> false },
+    private val onSearchYouTube: (query: String) -> Boolean = { false },
+    private val onNavigateMaps: (origin: String, destination: String) -> Boolean = { _, _ -> false },
+    private val onOpenBrowserSearch: (query: String) -> Boolean = { false },
     private val onTranscript: (isUser: Boolean, text: String) -> Unit,
     private val onError: (String) -> Unit,
 ) {
@@ -415,6 +420,37 @@ class GeminiLiveClient(
                                 )
                                 add(
                                     buildJsonObject {
+                                        put("name", "set_alarm")
+                                        put(
+                                            "description",
+                                            "Sets a real alarm in the user's Android Clock app at a specific time (24-hour format). Always use this when the user asks to set an alarm (e.g. 'subah 7 baje ka alarm laga', 'set alarm for 6:30 AM').",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("hour") {
+                                                    put("type", "INTEGER")
+                                                    put("description", "Hour in 24-hour format (0 to 23)")
+                                                }
+                                                putJsonObject("minute") {
+                                                    put("type", "INTEGER")
+                                                    put("description", "Minute (0 to 59)")
+                                                }
+                                                putJsonObject("label") {
+                                                    put("type", "STRING")
+                                                    put("description", "Short label like Wake up, Gym, or Medicine")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("hour"))
+                                                add(JsonPrimitive("minute"))
+                                                add(JsonPrimitive("label"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
                                         put("name", "add_task")
                                         put(
                                             "description",
@@ -485,6 +521,98 @@ class GeminiLiveClient(
                                             }
                                             putJsonArray("required") {
                                                 add(JsonPrimitive("app_name"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "play_music")
+                                        put(
+                                            "description",
+                                            "Plays or searches for a song, artist, playlist, or genre in Spotify / YouTube Music / YouTube (e.g. 'play Kesariya on Spotify', 'Arijit Singh ke gaane chalao', 'play lofi music').",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("query") {
+                                                    put("type", "STRING")
+                                                    put("description", "Song, artist, or playlist name")
+                                                }
+                                                putJsonObject("app") {
+                                                    put("type", "STRING")
+                                                    put("description", "Optional app hint: spotify, ytmusic, or youtube")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("query"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "search_youtube")
+                                        put(
+                                            "description",
+                                            "Opens YouTube and searches/plays a specific video, tutorial, or channel (e.g. 'YouTube par React tutorial dikhao', 'open Demon Slayer trailer on YouTube').",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("query") {
+                                                    put("type", "STRING")
+                                                    put("description", "Video search query")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("query"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "navigate_maps")
+                                        put(
+                                            "description",
+                                            "Opens Google Maps for directions between two places OR to search a single place (e.g. 'Khajrana to Mumbai route dikhao', 'search Rajwada Indore on maps').",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("origin") {
+                                                    put("type", "STRING")
+                                                    put("description", "Starting place (optional, leave empty for current location or single place search)")
+                                                }
+                                                putJsonObject("destination") {
+                                                    put("type", "STRING")
+                                                    put("description", "Destination or place name to search on Maps")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("destination"))
+                                            }
+                                        }
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("name", "open_browser_search")
+                                        put(
+                                            "description",
+                                            "Opens the phone's web browser (Chrome) on Google Search for a query when the user explicitly asks to search/open it on Google or Chrome.",
+                                        )
+                                        putJsonObject("parameters") {
+                                            put("type", "OBJECT")
+                                            putJsonObject("properties") {
+                                                putJsonObject("query") {
+                                                    put("type", "STRING")
+                                                    put("description", "Search query to open in browser")
+                                                }
+                                            }
+                                            putJsonArray("required") {
+                                                add(JsonPrimitive("query"))
                                             }
                                         }
                                     },
@@ -770,6 +898,17 @@ class GeminiLiveClient(
                 if (mins != null && mins in 1..180) scope.launch(Dispatchers.Main) { onSetTimer(mins, label) }
                 buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
             }
+            "set_alarm" -> {
+                val hour = fc["args"]?.jsonObject?.get("hour")?.jsonPrimitive?.content?.toIntOrNull()
+                val minute = fc["args"]?.jsonObject?.get("minute")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                val label = fc["args"]?.jsonObject?.get("label")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "Kiki Alarm" }
+                val ok = if (hour != null && hour in 0..23 && minute in 0..59) {
+                    onSetAlarm(hour, minute, label)
+                } else {
+                    false
+                }
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", ok) } }
+            }
             "add_task" -> {
                 val text = fc["args"]?.jsonObject?.get("text")?.jsonPrimitive?.content?.trim()
                 if (!text.isNullOrEmpty()) scope.launch(Dispatchers.Main) { onAddTask(text) }
@@ -788,6 +927,28 @@ class GeminiLiveClient(
                 val appName = fc["args"]?.jsonObject?.get("app_name")?.jsonPrimitive?.content?.trim().orEmpty()
                 val opened = if (appName.isNotEmpty()) onOpenApp(appName) else false
                 buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", opened) } }
+            }
+            "play_music" -> {
+                val query = fc["args"]?.jsonObject?.get("query")?.jsonPrimitive?.content?.trim().orEmpty()
+                val app = fc["args"]?.jsonObject?.get("app")?.jsonPrimitive?.content?.trim().orEmpty()
+                val ok = if (query.isNotEmpty()) onPlayMusic(query, app) else false
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", ok) } }
+            }
+            "search_youtube" -> {
+                val query = fc["args"]?.jsonObject?.get("query")?.jsonPrimitive?.content?.trim().orEmpty()
+                val ok = if (query.isNotEmpty()) onSearchYouTube(query) else false
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", ok) } }
+            }
+            "navigate_maps" -> {
+                val origin = fc["args"]?.jsonObject?.get("origin")?.jsonPrimitive?.content?.trim().orEmpty()
+                val dest = fc["args"]?.jsonObject?.get("destination")?.jsonPrimitive?.content?.trim().orEmpty()
+                val ok = if (dest.isNotEmpty()) onNavigateMaps(origin, dest) else false
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", ok) } }
+            }
+            "open_browser_search" -> {
+                val query = fc["args"]?.jsonObject?.get("query")?.jsonPrimitive?.content?.trim().orEmpty()
+                val ok = if (query.isNotEmpty()) onOpenBrowserSearch(query) else false
+                buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", ok) } }
             }
             else -> buildJsonObject { put("id", id); put("name", name); putJsonObject("response") { put("ok", true) } }
         }

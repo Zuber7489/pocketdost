@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
@@ -201,25 +202,33 @@ fun PocketDostScreen(
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    currentRoute = KikiRoute.HISTORY
+                                    currentRoute = KikiRoute.TASKS
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = "Chats and tasks",
+                                imageVector = Icons.Rounded.Checklist,
+                                contentDescription = "Tasks",
                                 tint = headerInk,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                             if (pendingTaskCount > 0) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = 5.dp, end = 5.dp)
-                                        .size(8.dp)
+                                        .padding(top = 2.dp, end = 2.dp)
+                                        .size(16.dp)
                                         .clip(CircleShape)
                                         .background(RoseCoralEnd),
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (pendingTaskCount > 9) "9+" else pendingTaskCount.toString(),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                    )
+                                }
                             }
                         }
 
@@ -364,7 +373,7 @@ fun PocketDostScreen(
                                         .background(Color(0xFFE89B74)),
                                 )
                                 Text(
-                                    text = "Say \"Kiki\" or tap mic",
+                                    text = "Say \"${state.wakePhrase}\" or tap mic",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MutedInk.copy(alpha = 0.85f),
@@ -532,6 +541,7 @@ fun PocketDostScreen(
                             selectedVoice = state.voice,
                             showSubtitles = state.showSubtitles,
                             wakeWordEnabled = state.wakeWordEnabled,
+                            wakePhrase = state.wakePhrase,
                             memoriesCount = state.userContext.memories.size,
                             messageCount = state.messages.size,
                             pendingTaskCount = pendingTaskCount,
@@ -565,7 +575,7 @@ fun PocketDostScreen(
                             onToggleTask = viewModel::toggleTask,
                             onDeleteTask = viewModel::deleteTask,
                             onClearCompleted = viewModel::clearCompletedTasks,
-                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                            onBack = { currentRoute = KikiRoute.HOME },
                         )
                         KikiRoute.MEMORIES -> MemoriesPage(
                             memories = state.userContext.memories,
@@ -578,6 +588,11 @@ fun PocketDostScreen(
                             previewingVoice = state.previewingVoice,
                             isLiveActive = state.isLiveConnected || state.isLiveConnecting,
                             onSelectVoice = viewModel::selectVoice,
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
+                        KikiRoute.WAKE_PHRASE -> WakePhrasePage(
+                            currentPhrase = state.wakePhrase,
+                            onSavePhrase = viewModel::updateWakePhrase,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
                         )
                         KikiRoute.CAPABILITIES -> CapabilitiesPage(
