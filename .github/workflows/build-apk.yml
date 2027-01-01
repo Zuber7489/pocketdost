@@ -3,7 +3,7 @@ name: Build Debug APK
 on:
   push:
     branches:
-      - feat/multi-character-3d
+      - main
   workflow_dispatch:
 
 permissions:
