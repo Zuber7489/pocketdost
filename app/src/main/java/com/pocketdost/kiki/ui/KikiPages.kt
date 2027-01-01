@@ -63,19 +63,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketdost.kiki.BuildConfig
+import com.pocketdost.kiki.R
+import com.pocketdost.kiki.model.CharacterProfile
+import com.pocketdost.kiki.model.CharacterRegistry
 import com.pocketdost.kiki.model.ChatMessage
 import com.pocketdost.kiki.model.KikiTask
 import com.pocketdost.kiki.model.KikiVoice
 
 enum class KikiRoute {
     HOME,
+    CHARACTERS,
     SETTINGS,
     ACCOUNT,
     HISTORY,
@@ -84,6 +91,13 @@ enum class KikiRoute {
     VOICE,
     WAKE_PHRASE,
     CAPABILITIES,
+}
+
+fun characterThumbRes(id: String): Int = when (id.lowercase()) {
+    "milo" -> R.drawable.char_milo_thumb
+    "zoya" -> R.drawable.char_zoya_thumb
+    "pipo" -> R.drawable.char_pipo_thumb
+    else -> R.drawable.char_kiki_thumb
 }
 
 private val PageBg = Color(0xFFFAF3F2)
@@ -262,7 +276,128 @@ private fun PageToggleRow(
 }
 
 @Composable
+fun CharactersPage(
+    activeCharacter: CharacterProfile,
+    isLiveActive: Boolean,
+    onSelectCharacter: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val bg = Color(activeCharacter.palette.pageBg)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+            .navigationBarsPadding(),
+    ) {
+        PageTopBar(title = "Choose Companion", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (isLiveActive) {
+                    "Tap any companion to switch live — your memories & tasks stay with you."
+                } else {
+                    "Each companion has their own 3D look, personality, voice, wake phrase & studio vibe."
+                },
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = MutedInk,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+
+            CharacterRegistry.all.forEach { character ->
+                val selected = character.id == activeCharacter.id
+                val tint = Color(character.palette.activeTint)
+                val borderCol = Color(if (selected) character.palette.accent else character.palette.cardBorder)
+                val deep = Color(character.palette.accentDeep)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (selected) tint else CardBg)
+                        .border(if (selected) 2.dp else 1.dp, borderCol, RoundedCornerShape(22.dp))
+                        .clickable { onSelectCharacter(character.id) }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(character.palette.upperMidTint).copy(alpha = 0.45f))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(characterThumbRes(character.id)),
+                            contentDescription = character.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = character.displayName,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DeepInk,
+                            )
+                            Text(
+                                text = character.subtitle,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = deep,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.72f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(
+                            text = character.tagline,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            color = MutedInk,
+                        )
+                        Text(
+                            text = "${character.defaultVoice.wireName} (${character.defaultVoice.vibe}) · \"${character.defaultWakePhrase}\"",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = deep.copy(alpha = 0.9f),
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Active",
+                            tint = deep,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
 fun SettingsPage(
+    activeCharacter: CharacterProfile,
     userName: String,
     selectedVoice: KikiVoice,
     showSubtitles: Boolean,
@@ -276,10 +411,12 @@ fun SettingsPage(
     onToggleSubtitles: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
 ) {
+    val charName = activeCharacter.displayName
+    val bg = Color(activeCharacter.palette.pageBg)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBg)
+            .background(bg)
             .navigationBarsPadding(),
     ) {
         PageTopBar(title = "Settings", onBack = onBack)
@@ -291,6 +428,46 @@ fun SettingsPage(
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            PageGroup("COMPANION") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigate(KikiRoute.CHARACTERS) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(activeCharacter.palette.upperMidTint).copy(alpha = 0.45f))
+                            .border(1.5.dp, Color(activeCharacter.palette.accent), RoundedCornerShape(14.dp)),
+                    ) {
+                        Image(
+                            painter = painterResource(characterThumbRes(activeCharacter.id)),
+                            contentDescription = charName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${activeCharacter.displayName} · ${activeCharacter.subtitle}",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepInk,
+                        )
+                        Text(
+                            text = "Switch between ${CharacterRegistry.all.size} companions",
+                            fontSize = 12.sp,
+                            color = MutedInk,
+                        )
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MutedInk, modifier = Modifier.size(20.dp))
+                }
+            }
+
             PageGroup("ACCOUNT") {
                 val initial = userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y"
                 Row(
@@ -304,8 +481,8 @@ fun SettingsPage(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(ActiveTint)
-                            .border(1.5.dp, ActiveBorder, CircleShape),
+                            .background(Color(activeCharacter.palette.activeTint))
+                            .border(1.5.dp, Color(activeCharacter.palette.accent), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(initial, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DeepInk)
@@ -337,7 +514,7 @@ fun SettingsPage(
                 HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
                 PageNavRow(
                     icon = Icons.Rounded.Psychology,
-                    title = "What Kiki Remembers",
+                    title = "What $charName Remembers",
                     subtitle = if (memoriesCount == 0) "No saved facts yet" else "$memoriesCount facts saved",
                     onClick = { onNavigate(KikiRoute.MEMORIES) },
                 )
@@ -346,7 +523,7 @@ fun SettingsPage(
             PageGroup("VOICE & PREFERENCES") {
                 PageNavRow(
                     icon = Icons.Rounded.RecordVoiceOver,
-                    title = "Kiki's Voice",
+                    title = "$charName's Voice",
                     subtitle = "${selectedVoice.wireName} · ${selectedVoice.vibe}",
                     onClick = { onNavigate(KikiRoute.VOICE) },
                 )
@@ -393,7 +570,7 @@ fun SettingsPage(
             PageGroup("EXPLORE") {
                 PageNavRow(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "What Kiki Can Do",
+                    title = "What $charName Can Do",
                     subtitle = "Search, weather, news, timers, tasks & apps",
                     onClick = { onNavigate(KikiRoute.CAPABILITIES) },
                 )
@@ -405,7 +582,7 @@ fun SettingsPage(
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Kiki · Pocket Dost", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MutedInk)
+                Text("$charName · Pocket Dost", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MutedInk)
                 Text("v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MutedInk.copy(alpha = 0.75f))
             }
             Spacer(Modifier.height(12.dp))
@@ -419,6 +596,7 @@ fun AccountPage(
     isLiveActive: Boolean,
     onUserNameChange: (String) -> Unit,
     onBack: () -> Unit,
+    characterName: String = "Kiki",
 ) {
     Column(
         modifier = Modifier
@@ -450,7 +628,7 @@ fun AccountPage(
 
             PageGroup("DISPLAY NAME") {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("What should Kiki call you?", fontSize = 12.sp, color = MutedInk)
+                    Text("What should $characterName call you?", fontSize = 12.sp, color = MutedInk)
                     Spacer(Modifier.height(8.dp))
                     Box(
                         modifier = Modifier
@@ -496,6 +674,7 @@ fun HistoryPage(
     messages: List<ChatMessage>,
     onClear: () -> Unit,
     onBack: () -> Unit,
+    characterName: String = "Kiki",
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
@@ -519,7 +698,7 @@ fun HistoryPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.History, contentDescription = null, tint = MutedInk.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
                     Text("No conversations yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
-                    Text("Tap the mic or say \"Kiki\" to start talking.", fontSize = 13.sp, color = MutedInk)
+                    Text("Tap the mic or say \"$characterName\" to start talking.", fontSize = 13.sp, color = MutedInk)
                 }
             }
         } else {
@@ -541,7 +720,7 @@ fun HistoryPage(
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                     ) {
                         Text(
-                            text = if (msg.isUser) "You · ${msg.timestamp}" else "Kiki · ${msg.timestamp}",
+                            text = if (msg.isUser) "You · ${msg.timestamp}" else "$characterName · ${msg.timestamp}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MutedInk,
@@ -564,6 +743,7 @@ fun TasksPage(
     onDeleteTask: (String) -> Unit,
     onClearCompleted: () -> Unit,
     onBack: () -> Unit,
+    characterName: String = "Kiki",
 ) {
     var draft by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(0) } // 0 = All, 1 = Pending, 2 = Done
@@ -683,7 +863,7 @@ fun TasksPage(
                         color = DeepInk,
                     )
                     Text(
-                        text = if (filter == 0) "Add one above or ask Kiki by voice." else "Switch tabs to view other tasks.",
+                        text = if (filter == 0) "Add one above or ask $characterName by voice." else "Switch tabs to view other tasks.",
                         fontSize = 13.sp,
                         color = MutedInk,
                     )
@@ -748,6 +928,7 @@ fun MemoriesPage(
     onDeleteMemory: (String) -> Unit,
     onClearAll: () -> Unit,
     onBack: () -> Unit,
+    characterName: String = "Kiki",
 ) {
     Column(
         modifier = Modifier
@@ -756,7 +937,7 @@ fun MemoriesPage(
             .navigationBarsPadding(),
     ) {
         PageTopBar(
-            title = "What Kiki Remembers",
+            title = "What $characterName Remembers",
             onBack = onBack,
             trailingActionText = if (memories.isNotEmpty()) "Clear all" else null,
             onTrailingAction = if (memories.isNotEmpty()) onClearAll else null,
@@ -767,7 +948,7 @@ fun MemoriesPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.Psychology, contentDescription = null, tint = MutedInk.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
                     Text("Nothing remembered yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DeepInk)
-                    Text("Share facts or preferences while talking to Kiki.", fontSize = 13.sp, color = MutedInk)
+                    Text("Share facts or preferences while talking to $characterName.", fontSize = 13.sp, color = MutedInk)
                 }
             }
         } else {
@@ -813,6 +994,7 @@ fun VoicePage(
     isLiveActive: Boolean,
     onSelectVoice: (KikiVoice) -> Unit,
     onBack: () -> Unit,
+    characterName: String = "Kiki",
 ) {
     Column(
         modifier = Modifier
@@ -820,7 +1002,7 @@ fun VoicePage(
             .background(PageBg)
             .navigationBarsPadding(),
     ) {
-        PageTopBar(title = "Kiki's Voice", onBack = onBack)
+        PageTopBar(title = "$characterName's Voice", onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -877,9 +1059,17 @@ fun WakePhrasePage(
     currentPhrase: String,
     onSavePhrase: (String) -> Unit,
     onBack: () -> Unit,
+    characterName: String = "Kiki",
 ) {
     var draft by remember(currentPhrase) { mutableStateOf(currentPhrase) }
-    val presets = listOf("Hey Kiki", "Hello Kiki", "Oye Kiki", "Suno Kiki", "Kiki", "Hey Buddy")
+    val presets = listOf(
+        "Hey $characterName",
+        "Hello $characterName",
+        "Oye $characterName",
+        "Suno $characterName",
+        characterName,
+        "Hey Buddy",
+    )
 
     Column(
         modifier = Modifier
@@ -910,7 +1100,7 @@ fun WakePhrasePage(
             PageGroup("CUSTOM PHRASE") {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "What should activate Kiki?",
+                        text = "What should activate $characterName?",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MutedInk,
@@ -924,7 +1114,7 @@ fun WakePhrasePage(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         if (draft.isEmpty()) {
-                            Text("e.g. Hey Kiki, Hello Kiki, Jarvis", fontSize = 14.5.sp, color = MutedInk.copy(alpha = 0.6f))
+                            Text("e.g. Hey $characterName, Hello $characterName", fontSize = 14.5.sp, color = MutedInk.copy(alpha = 0.6f))
                         }
                         BasicTextField(
                             value = draft,
@@ -936,7 +1126,7 @@ fun WakePhrasePage(
                         )
                     }
                     Text(
-                        text = "Tip: Kiki automatically recognizes \"Hey\", \"Hello\", \"Hi\", \"OK\", and \"Oye\" before your base name too.",
+                        text = "Tip: $characterName automatically recognizes \"Hey\", \"Hello\", \"Hi\", \"OK\", and \"Oye\" before your base name too.",
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
                         color = MutedInk,
@@ -975,7 +1165,10 @@ fun WakePhrasePage(
 }
 
 @Composable
-fun CapabilitiesPage(onBack: () -> Unit) {
+fun CapabilitiesPage(
+    onBack: () -> Unit,
+    characterName: String = "Kiki",
+) {
     val items = listOf(
         Triple(Icons.Rounded.Public, "Live Weather & News", "Say: \"Aaj Indore ka weather bata\" or \"Latest news bata\""),
         Triple(Icons.Rounded.Timer, "Background Timers", "Say: \"25 min study timer laga\" — Pause, +5m & alarm notification"),
@@ -990,7 +1183,7 @@ fun CapabilitiesPage(onBack: () -> Unit) {
             .background(PageBg)
             .navigationBarsPadding(),
     ) {
-        PageTopBar(title = "What Kiki Can Do", onBack = onBack)
+        PageTopBar(title = "What $characterName Can Do", onBack = onBack)
 
         Column(
             modifier = Modifier

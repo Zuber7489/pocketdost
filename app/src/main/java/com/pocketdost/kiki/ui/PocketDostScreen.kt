@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
@@ -77,7 +79,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +91,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketdost.kiki.model.CharacterMood
+import com.pocketdost.kiki.model.CharacterPalette
+import com.pocketdost.kiki.model.CharacterProfile
+import com.pocketdost.kiki.model.CharacterRegistry
 import com.pocketdost.kiki.model.ChatMessage
 import com.pocketdost.kiki.model.KikiTask
 import com.pocketdost.kiki.ui.components.CameraPeekOverlay
@@ -116,11 +123,15 @@ fun PocketDostScreen(
     val state by viewModel.uiState.collectAsState()
     val haptic = LocalHapticFeedback.current
     var currentRoute by remember { mutableStateOf(KikiRoute.HOME) }
+    var showCharacterSheet by remember { mutableStateOf(false) }
     val pendingTaskCount = remember(state.tasks) { state.tasks.count { !it.isDone } }
+    val activeChar = state.activeCharacter
+    val charName = activeChar.displayName
+    val palette = activeChar.palette
 
     BackHandler(enabled = currentRoute != KikiRoute.HOME) {
         currentRoute = when (currentRoute) {
-            KikiRoute.SETTINGS, KikiRoute.HOME -> KikiRoute.HOME
+            KikiRoute.SETTINGS, KikiRoute.CHARACTERS, KikiRoute.HOME -> KikiRoute.HOME
             else -> KikiRoute.SETTINGS
         }
     }
@@ -133,12 +144,14 @@ fun PocketDostScreen(
     val targetOrbAccent = when (state.mood) {
         CharacterMood.COMFORTING -> Color(0xFFE6C8F8)
         CharacterMood.LISTENING -> Color(0xFFA7F3D0)
-        else -> WarmApricot
+        else -> Color(palette.orbStart)
     }
     val orbAccent by animateColorAsState(targetValue = targetOrbAccent, animationSpec = tween(450), label = "orb")
+    val orbEnd by animateColorAsState(targetValue = Color(palette.orbEnd), animationSpec = tween(450), label = "orbEnd")
+    val accentDeep by animateColorAsState(targetValue = Color(palette.accentDeep), animationSpec = tween(450), label = "accentDeep")
 
     Scaffold(
-        containerColor = Color(0xFFF6ECEC),
+        containerColor = Color(palette.baseLow),
         modifier = Modifier.fillMaxSize(),
     ) { innerPadding ->
         Box(
@@ -146,8 +159,8 @@ fun PocketDostScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            // Seamless multi-radial studio lighting (no sharp Bezier polygon lines)
-            PastelStudioBackdrop(isLive = state.isLiveConnected)
+            // Seamless multi-radial studio lighting tinted for the active companion
+            PastelStudioBackdrop(isLive = state.isLiveConnected, palette = palette)
 
             Column(
                 modifier = Modifier
@@ -155,7 +168,7 @@ fun PocketDostScreen(
                     .padding(innerPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Clean White Top Header: kiki • on left, Frosted Gear on right
+                // Top Header: Switchable Companion Pill on left, Tasks & Gear on right
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -163,26 +176,54 @@ fun PocketDostScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "kiki",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp,
-                            color = headerInk,
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(headerChipBg)
+                            .border(1.dp, headerChipBorder, RoundedCornerShape(999.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showCharacterSheet = true
+                            }
+                            .padding(start = 6.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(characterThumbRes(activeChar.id)),
+                            contentDescription = charName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape),
                         )
                         Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = charName.lowercase(),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                            color = headerInk,
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
                                         state.isLiveConnected -> DostColors.LiveGreen
                                         state.isLiveConnecting -> DostColors.StreakAmber
-                                        else -> WarmPeach
+                                        else -> Color(palette.accent)
                                     },
                                 ),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Switch companion",
+                            tint = headerInk.copy(alpha = 0.72f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
 
@@ -259,7 +300,7 @@ fun PocketDostScreen(
                 }
 
                 if (!state.hasApiKey) {
-                    InlineAlertBanner("Set GEMINI_API_KEY in .env to wake Kiki.")
+                    InlineAlertBanner("Set GEMINI_API_KEY in .env to wake $charName.")
                 }
                 state.errorMessage?.let { err ->
                     InlineAlertBanner(err)
@@ -283,7 +324,7 @@ fun PocketDostScreen(
                     }
                 }
 
-                // Backgroundless 3D Jolly + Frosted Subtitle Card
+                // Backgroundless 3D Companion Stage + Frosted Subtitle Card
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -304,6 +345,7 @@ fun PocketDostScreen(
                         activeMode = state.userContext.activeMode,
                         reaction = state.reaction,
                         reactionSeq = state.reactionSeq,
+                        characterId = activeChar.id,
                     )
 
                     Spacer(Modifier.height(8.dp))
@@ -318,6 +360,7 @@ fun PocketDostScreen(
                         exit = fadeOut(),
                     ) {
                         LightStudioSubtitles(
+                            characterName = charName,
                             isLiveConnected = state.isLiveConnected,
                             isLiveConnecting = state.isLiveConnecting,
                             isSpeaking = state.isSpeaking,
@@ -453,7 +496,7 @@ fun PocketDostScreen(
                                         if (isMicLive) {
                                             Brush.linearGradient(listOf(RoseCoralStart, RoseCoralEnd))
                                         } else {
-                                            Brush.linearGradient(listOf(orbAccent, WarmPeach))
+                                            Brush.linearGradient(listOf(orbAccent, orbEnd))
                                         },
                                     )
                                     .border(
@@ -480,7 +523,7 @@ fun PocketDostScreen(
                                 } else {
                                     Icon(
                                         imageVector = if (isMicLive) Icons.Rounded.CallEnd else Icons.Rounded.Mic,
-                                        contentDescription = if (isMicLive) "End voice" else "Talk to Kiki",
+                                        contentDescription = if (isMicLive) "End voice" else "Talk to $charName",
                                         tint = if (isMicLive) Color.White else DeepInk,
                                         modifier = Modifier.size(30.dp),
                                     )
@@ -529,6 +572,18 @@ fun PocketDostScreen(
                 )
             }
 
+            if (showCharacterSheet) {
+                CharacterPickerSheet(
+                    activeCharacter = activeChar,
+                    isLiveActive = state.isLiveConnected || state.isLiveConnecting,
+                    onSelectCharacter = { id ->
+                        viewModel.selectCharacter(id)
+                        showCharacterSheet = false
+                    },
+                    onDismiss = { showCharacterSheet = false },
+                )
+            }
+
             if (currentRoute != KikiRoute.HOME) {
                 AnimatedContent(
                     targetState = currentRoute,
@@ -536,7 +591,17 @@ fun PocketDostScreen(
                     label = "kiki_route",
                 ) { route ->
                     when (route) {
+                        KikiRoute.CHARACTERS -> CharactersPage(
+                            activeCharacter = activeChar,
+                            isLiveActive = state.isLiveConnected || state.isLiveConnecting,
+                            onSelectCharacter = { id ->
+                                viewModel.selectCharacter(id)
+                                currentRoute = KikiRoute.HOME
+                            },
+                            onBack = { currentRoute = KikiRoute.SETTINGS },
+                        )
                         KikiRoute.SETTINGS -> SettingsPage(
+                            activeCharacter = activeChar,
                             userName = state.userContext.userName,
                             selectedVoice = state.voice,
                             showSubtitles = state.showSubtitles,
@@ -563,11 +628,13 @@ fun PocketDostScreen(
                             isLiveActive = state.isLiveConnected || state.isLiveConnecting,
                             onUserNameChange = viewModel::updateUserName,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
+                            characterName = charName,
                         )
                         KikiRoute.HISTORY -> HistoryPage(
                             messages = state.messages,
                             onClear = viewModel::clearChatHistory,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
+                            characterName = charName,
                         )
                         KikiRoute.TASKS -> TasksPage(
                             tasks = state.tasks,
@@ -576,12 +643,14 @@ fun PocketDostScreen(
                             onDeleteTask = viewModel::deleteTask,
                             onClearCompleted = viewModel::clearCompletedTasks,
                             onBack = { currentRoute = KikiRoute.HOME },
+                            characterName = charName,
                         )
                         KikiRoute.MEMORIES -> MemoriesPage(
                             memories = state.userContext.memories,
                             onDeleteMemory = viewModel::deleteMemory,
                             onClearAll = viewModel::clearAllMemories,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
+                            characterName = charName,
                         )
                         KikiRoute.VOICE -> VoicePage(
                             selectedVoice = state.voice,
@@ -589,14 +658,17 @@ fun PocketDostScreen(
                             isLiveActive = state.isLiveConnected || state.isLiveConnecting,
                             onSelectVoice = viewModel::selectVoice,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
+                            characterName = charName,
                         )
                         KikiRoute.WAKE_PHRASE -> WakePhrasePage(
                             currentPhrase = state.wakePhrase,
                             onSavePhrase = viewModel::updateWakePhrase,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
+                            characterName = charName,
                         )
                         KikiRoute.CAPABILITIES -> CapabilitiesPage(
                             onBack = { currentRoute = KikiRoute.SETTINGS },
+                            characterName = charName,
                         )
                         KikiRoute.HOME -> Unit
                     }
@@ -606,8 +678,136 @@ fun PocketDostScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PastelStudioBackdrop(isLive: Boolean) {
+private fun CharacterPickerSheet(
+    activeCharacter: CharacterProfile,
+    isLiveActive: Boolean,
+    onSelectCharacter: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(activeCharacter.palette.pageBg),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(
+                        text = "Pick your Pocket Dost",
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepInk,
+                    )
+                    Text(
+                        text = if (isLiveActive) "Switches live — memories stay shared" else "Each buddy has a unique look, voice & vibe",
+                        fontSize = 12.sp,
+                        color = MutedInk,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.8f))
+                        .border(1.dp, Color(activeCharacter.palette.cardBorder), CircleShape)
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = DeepInk, modifier = Modifier.size(17.dp))
+                }
+            }
+
+            CharacterRegistry.all.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    pair.forEach { character ->
+                        val selected = character.id == activeCharacter.id
+                        val deep = Color(character.palette.accentDeep)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (selected) Color(character.palette.activeTint) else Color.White)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) Color(character.palette.accent) else Color(character.palette.cardBorder),
+                                    shape = RoundedCornerShape(22.dp),
+                                )
+                                .clickable { onSelectCharacter(character.id) }
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(character.palette.upperMidTint).copy(alpha = 0.42f)),
+                            ) {
+                                Image(
+                                    painter = painterResource(characterThumbRes(character.id)),
+                                    contentDescription = character.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = deep,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(22.dp)
+                                            .background(Color.White, CircleShape),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = character.displayName,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DeepInk,
+                            )
+                            Text(
+                                text = "${character.subtitle} · ${character.defaultVoice.vibe}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = deep,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun PastelStudioBackdrop(
+    isLive: Boolean,
+    palette: CharacterPalette = CharacterRegistry.default.palette,
+) {
     val liveGlowAlpha by animateFloatAsState(
         targetValue = if (isLive) 0.72f else 0.54f,
         animationSpec = tween(durationMillis = 450),
@@ -617,31 +817,25 @@ private fun PastelStudioBackdrop(isLive: Boolean) {
     val isNight = hour >= 21 || hour < 5
     val isEvening = hour in 17..20
 
-    val topTint = when {
+    val topTintTarget = when {
         isNight -> Color(0xFF8C829B)
-        isEvening -> Color(0xFFB3898A)
-        else -> Color(0xFFA78E8F)
+        isEvening -> Color(palette.topTint).copy(alpha = 0.94f)
+        else -> Color(palette.topTint)
     }
-    val upperMidTint = when {
-        isNight -> Color(0xFFC2B7D0)
-        isEvening -> Color(0xFFE3BBA9)
-        else -> Color(0xFFDDC0B6)
-    }
-    val bottomTint = when {
-        isNight -> Color(0xFFE6DFEE)
-        isEvening -> Color(0xFFF3DDD9)
-        else -> Color(0xFFEAD9E0)
-    }
-    val leftBloom = when {
-        isNight -> Color(0xFFCBBCE4)
-        isEvening -> Color(0xFFF7BC96)
-        else -> Color(0xFFF7CAAE)
-    }
-    val rightBloom = when {
-        isNight -> Color(0xFFE1B8CE)
-        isEvening -> Color(0xFFF2A4A8)
-        else -> Color(0xFFF4B6B2)
-    }
+    val upperMidTarget = if (isNight) Color(0xFFC2B7D0) else Color(palette.upperMidTint)
+    val bottomTarget = if (isNight) Color(0xFFE6DFEE) else Color(palette.bottomTint)
+    val leftBloomTarget = if (isNight) Color(0xFFCBBCE4) else Color(palette.leftBloom)
+    val rightBloomTarget = if (isNight) Color(0xFFE1B8CE) else Color(palette.rightBloom)
+    val baseMidTarget = if (isNight) Color(0xFFEDE8F4) else Color(palette.baseMid)
+    val baseLowTarget = if (isNight) Color(0xFFF6F2FA) else Color(palette.baseLow)
+
+    val topTint by animateColorAsState(topTintTarget, tween(520), label = "topTint")
+    val upperMidTint by animateColorAsState(upperMidTarget, tween(520), label = "upperMid")
+    val bottomTint by animateColorAsState(bottomTarget, tween(520), label = "bottom")
+    val leftBloom by animateColorAsState(leftBloomTarget, tween(520), label = "leftBloom")
+    val rightBloom by animateColorAsState(rightBloomTarget, tween(520), label = "rightBloom")
+    val baseMid by animateColorAsState(baseMidTarget, tween(520), label = "baseMid")
+    val baseLow by animateColorAsState(baseLowTarget, tween(520), label = "baseLow")
 
     Box(
         modifier = Modifier
@@ -653,8 +847,8 @@ private fun PastelStudioBackdrop(isLive: Boolean) {
                     colorStops = arrayOf(
                         0.0f to topTint,
                         0.22f to upperMidTint,
-                        0.50f to Color(0xFFF6E9E5),
-                        0.78f to Color(0xFFFAF3F2),
+                        0.50f to baseMid,
+                        0.78f to baseLow,
                         1.0f to bottomTint,
                     ),
                 )
@@ -691,6 +885,7 @@ private fun PastelStudioBackdrop(isLive: Boolean) {
 
 @Composable
 private fun LightStudioSubtitles(
+    characterName: String,
     isLiveConnected: Boolean,
     isLiveConnecting: Boolean,
     isSpeaking: Boolean,
@@ -776,7 +971,7 @@ private fun LightStudioSubtitles(
                 }
                 Text(
                     text = when {
-                        isLiveConnecting -> "Waking Kiki..."
+                        isLiveConnecting -> "Waking $characterName..."
                         isSpeaking -> "Speaking"
                         isMicMuted -> "Mic muted"
                         else -> "Listening"

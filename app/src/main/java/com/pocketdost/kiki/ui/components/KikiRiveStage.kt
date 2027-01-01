@@ -48,6 +48,7 @@ fun KikiRiveStage(
     activeMode: ActiveMode = ActiveMode.CHITCHAT,
     reaction: String = "none",
     reactionSeq: Long = 0L,
+    characterId: String = "kiki",
 ) {
     Box(
         modifier = modifier
@@ -63,8 +64,9 @@ fun KikiRiveStage(
         val qMic = (micAmplitude.coerceIn(0f, 1f) * 20f).toInt() / 20f
         var lastSentAudioKey by remember { mutableIntStateOf(-1) }
 
+        val safeCharId = characterId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.ifBlank { "kiki" }
         val jsStateUpdate =
-            "window.updateKikiState && window.updateKikiState('${mood.wireName}', $isListening, $isSpeaking, $qVoice, $qMic, '${activeMode.name}', '$reaction', $reactionSeq);"
+            "window.updateKikiState && window.updateKikiState('${mood.wireName}', $isListening, $isSpeaking, $qVoice, $qMic, '${activeMode.name}', '$reaction', $reactionSeq, '$safeCharId');"
 
         LaunchedEffect(firstFrameReady) {
             if (firstFrameReady) {
@@ -80,7 +82,16 @@ fun KikiRiveStage(
             }
         }
 
-        LaunchedEffect(pageReady, mood, isListening, isSpeaking, activeMode, reaction, reactionSeq) {
+        LaunchedEffect(pageReady, safeCharId) {
+            if (pageReady) {
+                webViewRef?.evaluateJavascript(
+                    "window.setCharacter && window.setCharacter('$safeCharId');",
+                    null,
+                )
+            }
+        }
+
+        LaunchedEffect(pageReady, mood, isListening, isSpeaking, activeMode, reaction, reactionSeq, safeCharId) {
             if (pageReady) {
                 webViewRef?.evaluateJavascript(jsStateUpdate, null)
             }

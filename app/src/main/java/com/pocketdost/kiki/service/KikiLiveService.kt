@@ -25,8 +25,9 @@ class KikiLiveService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val statusText = intent?.getStringExtra(EXTRA_STATUS_TEXT) ?: "Kiki is listening"
-                val notification = buildNotification(statusText)
+                val charName = intent?.getStringExtra(EXTRA_CHARACTER_NAME)?.ifBlank { "Kiki" } ?: "Kiki"
+                val statusText = intent?.getStringExtra(EXTRA_STATUS_TEXT) ?: "$charName is listening"
+                val notification = buildNotification(statusText, charName)
                 runCatching {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         startForeground(
@@ -46,7 +47,7 @@ class KikiLiveService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(statusText: String): Notification {
+    private fun buildNotification(statusText: String, charName: String): Notification {
         ensureChannel()
 
         val openIntent = Intent(this, MainActivity::class.java).apply {
@@ -85,7 +86,7 @@ class KikiLiveService : Service() {
         return builder
             .setSmallIcon(R.drawable.ic_splash_jolly)
             .setContentTitle(statusText)
-            .setContentText("Tap to return to Kiki")
+            .setContentText("Tap to return to $charName")
             .setContentIntent(openPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -99,10 +100,10 @@ class KikiLiveService : Service() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Kiki Live Call",
+                "Pocket Dost Live Call",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Shows when Kiki is listening in the background"
+                description = "Shows when your companion is listening in the background"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -117,14 +118,16 @@ class KikiLiveService : Service() {
         private const val ACTION_UPDATE = "com.pocketdost.kiki.action.UPDATE_LIVE_NOTIF"
         private const val ACTION_END_CALL = "com.pocketdost.kiki.action.END_LIVE_CALL"
         private const val EXTRA_STATUS_TEXT = "status_text"
+        private const val EXTRA_CHARACTER_NAME = "character_name"
 
         @Volatile
         var onEndCallRequested: (() -> Unit)? = null
 
-        fun startOrUpdate(context: Context, statusText: String) {
+        fun startOrUpdate(context: Context, statusText: String, characterName: String = "Kiki") {
             val intent = Intent(context, KikiLiveService::class.java).apply {
                 action = ACTION_UPDATE
                 putExtra(EXTRA_STATUS_TEXT, statusText)
+                putExtra(EXTRA_CHARACTER_NAME, characterName)
             }
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -19,13 +19,17 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_TIMER
         val label = intent.getStringExtra(EXTRA_LABEL)?.ifBlank { "Timer" } ?: "Timer"
 
+        val activeCharId = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("active_character_id", "kiki")
+        val charName = com.pocketdost.kiki.model.CharacterRegistry.byId(activeCharId).displayName
+
         if (kind == KIND_CHECKIN) {
             postNotification(
                 context = context,
                 channelId = CHECKIN_CHANNEL_ID,
-                channelName = "Kiki Check-ins",
+                channelName = "Pocket Dost Check-ins",
                 notificationId = CHECKIN_NOTIFICATION_ID,
-                title = intent.getStringExtra(EXTRA_TITLE) ?: "Kiki is around",
+                title = intent.getStringExtra(EXTRA_TITLE) ?: "$charName is around",
                 text = label,
             )
             // Schedule the next day's check-in automatically
@@ -34,10 +38,10 @@ class TimerAlarmReceiver : BroadcastReceiver() {
             postNotification(
                 context = context,
                 channelId = TIMER_CHANNEL_ID,
-                channelName = "Kiki Timers",
+                channelName = "Pocket Dost Timers",
                 notificationId = TIMER_NOTIFICATION_ID,
                 title = "Time's up — $label",
-                text = "Your Kiki timer just finished!",
+                text = "Your $charName timer just finished!",
             )
             // Clear persisted timer target so app doesn't restore an expired timer
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -158,6 +162,9 @@ class TimerAlarmReceiver : BroadcastReceiver() {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val userName = prefs.getString("user_name", "Yaar")?.ifBlank { "Yaar" } ?: "Yaar"
+            val charName = com.pocketdost.kiki.model.CharacterRegistry
+                .byId(prefs.getString("active_character_id", "kiki"))
+                .displayName
 
             val cal = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 20)
@@ -171,7 +178,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
 
             val intent = Intent(context, TimerAlarmReceiver::class.java).apply {
                 putExtra(EXTRA_KIND, KIND_CHECKIN)
-                putExtra(EXTRA_TITLE, "Oye $userName, Kiki here!")
+                putExtra(EXTRA_TITLE, "Oye $userName, $charName here!")
                 putExtra(EXTRA_LABEL, "Kaisa raha aaj ka din? Chalo 2 minute baat karte hain.")
             }
             val pending = PendingIntent.getBroadcast(

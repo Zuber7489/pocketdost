@@ -25,6 +25,8 @@ import com.pocketdost.kiki.audio.WakeWordEngine
 import com.pocketdost.kiki.live.GeminiLiveClient
 import com.pocketdost.kiki.model.ActiveMode
 import com.pocketdost.kiki.model.CharacterMood
+import com.pocketdost.kiki.model.CharacterProfile
+import com.pocketdost.kiki.model.CharacterRegistry
 import com.pocketdost.kiki.model.ChatMessage
 import com.pocketdost.kiki.model.KikiTask
 import com.pocketdost.kiki.model.KikiVoice
@@ -47,6 +49,7 @@ import java.util.Locale
 import java.util.UUID
 
 data class PocketDostUiState(
+    val activeCharacter: CharacterProfile = CharacterRegistry.default,
     val userContext: UserContext = UserContext(),
     val voice: KikiVoice = KikiVoice.SULAFAT,
     val previewingVoice: KikiVoice? = null,
@@ -79,6 +82,7 @@ data class PocketDostUiState(
 class PocketDostViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
+        const val KEY_CHARACTER_ID = "active_character_id"
         const val KEY_USER_NAME = "user_name"
         const val KEY_VOICE_NAME = "voice_name"
         const val KEY_SHOW_SUBTITLES = "show_subtitles"
@@ -126,14 +130,15 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
     private fun updateLiveNotification() {
         val state = _uiState.value
         if (!state.isLiveConnected) return
+        val name = state.activeCharacter.displayName
         val status = when {
-            state.isSpeaking -> "Kiki is speaking"
-            state.isMicMuted -> "Kiki · Mic muted"
-            else -> "Kiki is listening"
+            state.isSpeaking -> "$name is speaking"
+            state.isMicMuted -> "$name · Mic muted"
+            else -> "$name is listening"
         }
         if (status == lastNotifStatus) return
         lastNotifStatus = status
-        KikiLiveService.startOrUpdate(getApplication(), status)
+        KikiLiveService.startOrUpdate(getApplication(), status, name)
     }
 
     private val liveClient = GeminiLiveClient(
@@ -142,6 +147,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         onConnected = {
             activeTranscriptSpeakerIsUser = null
             audioEngine.isMicMuted = false
+            val charName = _uiState.value.activeCharacter.displayName
             _uiState.update {
                 it.copy(
                     isLiveConnected = true,
@@ -151,8 +157,8 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
                     sessionNotice = null,
                 )
             }
-            lastNotifStatus = "Kiki is listening"
-            KikiLiveService.startOrUpdate(getApplication(), "Kiki is listening")
+            lastNotifStatus = "$charName is listening"
+            KikiLiveService.startOrUpdate(getApplication(), "$charName is listening", charName)
         },
         onDisconnected = { reason ->
             activeTranscriptSpeakerIsUser = null
@@ -284,11 +290,12 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
     )
 
     private fun loadInitialState(): PocketDostUiState {
+        val activeCharacter = CharacterRegistry.byId(prefs.getString(KEY_CHARACTER_ID, null))
         val userName = prefs.getString(KEY_USER_NAME, "Yaar")?.takeIf { it.isNotBlank() } ?: "Yaar"
-        val voice = KikiVoice.fromWireName(prefs.getString(KEY_VOICE_NAME, null))
+        val voice = prefs.getString(KEY_VOICE_NAME, null)?.let { KikiVoice.fromWireName(it) } ?: activeCharacter.defaultVoice
         val showSubtitles = prefs.getBoolean(KEY_SHOW_SUBTITLES, true)
         val wakeWordEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, true)
-        val wakePhrase = prefs.getString(KEY_WAKE_PHRASE, "Hey Kiki")?.takeIf { it.isNotBlank() } ?: "Hey Kiki"
+        val wakePhrase = prefs.getString(KEY_WAKE_PHRASE, null)?.takeIf { it.isNotBlank() } ?: activeCharacter.defaultWakePhrase
         val memRaw = prefs.getString(KEY_MEMORIES, null)
         val memories = memRaw?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         val savedHistory = prefs.getString(KEY_CHAT_HISTORY, null)?.let { raw ->
@@ -299,6 +306,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         } ?: emptyList()
 
         return PocketDostUiState(
+            activeCharacter = activeCharacter,
             userContext = UserContext(userName = userName, memories = memories),
             voice = voice,
             showSubtitles = showSubtitles,
@@ -834,7 +842,8 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleVision(enabled: Boolean) {
         _uiState.update { it.copy(isVisionActive = enabled) }
         if (enabled) {
-            showSessionNotice("Camera Peek ON — show Kiki anything")
+            val charName = _uiState.value.activeCharacter.displayName
+            showSessionNotice("Camera Peek ON — show $charName anything")
         }
     }
 
@@ -850,13 +859,14 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         ) {
             return
         }
+        val charName = _uiState.value.activeCharacter.displayName
         runCatching {
             val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val ch = NotificationChannel(TIMER_CHANNEL_ID, "Kiki Timers", NotificationManager.IMPORTANCE_HIGH)
+            val ch = NotificationChannel(TIMER_CHANNEL_ID, "Pocket Dost Timers", NotificationManager.IMPORTANCE_HIGH)
             nm.createNotificationChannel(ch)
             val notif = Notification.Builder(app, TIMER_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_splash_jolly)
-                .setContentTitle("Kiki · Time's up!")
+                .setContentTitle("$charName · Time's up!")
                 .setContentText(label)
                 .setAutoCancel(true)
                 .build()
@@ -909,11 +919,12 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun updateWakePhrase(rawPhrase: String) {
+        val defaultPhrase = _uiState.value.activeCharacter.defaultWakePhrase
         val clean = rawPhrase.replace(Regex("[^a-zA-Z\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(24)
-            .ifBlank { "Hey Kiki" }
+            .ifBlank { defaultPhrase }
         prefs.edit().putString(KEY_WAKE_PHRASE, clean).apply()
         _uiState.update { it.copy(wakePhrase = clean) }
         if (_uiState.value.wakeWordEnabled && !_uiState.value.isLiveConnected && !_uiState.value.isLiveConnecting) {
@@ -957,6 +968,60 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun selectCharacter(characterId: String) {
+        val next = CharacterRegistry.byId(characterId)
+        val current = _uiState.value.activeCharacter
+        if (next.id == current.id) return
+
+        val wasLive = _uiState.value.isLiveConnected || _uiState.value.isLiveConnecting
+        val nextVoice = next.defaultVoice
+        val nextWake = next.defaultWakePhrase
+
+        prefs.edit()
+            .putString(KEY_CHARACTER_ID, next.id)
+            .putString(KEY_VOICE_NAME, nextVoice.wireName)
+            .putString(KEY_WAKE_PHRASE, nextWake)
+            .apply()
+
+        audioEngine.playChime(viewModelScope, PcmAudioEngine.ChimeType.POKE)
+        TimerAlarmReceiver.scheduleDailyCheckIn(getApplication())
+
+        _uiState.update {
+            it.copy(
+                activeCharacter = next,
+                voice = nextVoice,
+                wakePhrase = nextWake,
+                mood = CharacterMood.HAPPY,
+                reaction = "wave",
+                reactionSeq = it.reactionSeq + 1L,
+                isLiveConnected = if (wasLive) false else it.isLiveConnected,
+                isLiveConnecting = if (wasLive) true else it.isLiveConnecting,
+                isSpeaking = false,
+                voiceAmplitude = 0f,
+            )
+        }
+
+        if (wasLive) {
+            wakeWordEngine.stop(waitForRelease = true)
+            val state = _uiState.value
+            liveClient.reconnectPreservingSession(
+                systemPrompt = promptBuilder.build(state.userContext, next),
+                voiceName = nextVoice.wireName,
+                captureMic = true,
+            )
+            showSessionNotice("Switched to ${next.displayName} · ${next.subtitle}")
+        } else {
+            if (_uiState.value.wakeWordEnabled) {
+                wakeWordEngine.stop(waitForRelease = false)
+                viewModelScope.launch {
+                    delay(180)
+                    syncWakeWordState()
+                }
+            }
+            showSessionNotice("${next.badgeEmoji} ${next.displayName} · ${next.subtitle}")
+        }
+    }
+
     fun updateUserName(rawName: String) {
         val sanitized = rawName.replace("\n", "").take(24)
         prefs.edit().putString(KEY_USER_NAME, sanitized.ifBlank { "Yaar" }).apply()
@@ -986,7 +1051,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             wakeWordEngine.stop(waitForRelease = true)
             val state = _uiState.value
             liveClient.reconnectPreservingSession(
-                systemPrompt = promptBuilder.build(state.userContext),
+                systemPrompt = promptBuilder.build(state.userContext, state.activeCharacter),
                 voiceName = voice.wireName,
                 captureMic = true,
             )
@@ -1070,7 +1135,7 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
         val state = _uiState.value
-        val renderedPrompt = promptBuilder.build(state.userContext)
+        val renderedPrompt = promptBuilder.build(state.userContext, state.activeCharacter)
         liveClient.connect(renderedPrompt, state.voice.wireName, captureMic = true)
     }
 

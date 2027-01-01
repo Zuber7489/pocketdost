@@ -1,6 +1,8 @@
 package com.pocketdost.kiki.prompt
 
 import android.content.Context
+import com.pocketdost.kiki.model.CharacterProfile
+import com.pocketdost.kiki.model.CharacterRegistry
 import com.pocketdost.kiki.model.UserContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -17,7 +19,10 @@ class KikiPromptBuilder(private val appContext: Context) {
         match?.groupValues?.getOrNull(1)?.trim() ?: raw.trim()
     }
 
-    fun build(ctx: UserContext): String {
+    fun build(
+        ctx: UserContext,
+        character: CharacterProfile = CharacterRegistry.default,
+    ): String {
         val timeStr = SimpleDateFormat("h:mm a z", Locale("en", "IN")).format(Date())
         val name = ctx.userName.trim().ifEmpty { "Yaar" }
         val memoriesBlock = ctx.memories
@@ -28,6 +33,9 @@ class KikiPromptBuilder(private val appContext: Context) {
             ?: "- None yet"
 
         return cachedTemplate
+            .replace("{{character_name}}", character.displayName)
+            .replace("{{character_persona}}", character.personaPrompt)
+            .replace("{{character_speaking_style}}", character.speakingStyle)
             .replace("{{user_name}}", name)
             .replace("{{current_time}}", timeStr)
             .replace("{{retrieved_memories}}", memoriesBlock)
