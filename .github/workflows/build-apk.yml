@@ -41,7 +41,21 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk PocketDost-debug.apk
           ls -lh PocketDost-debug.apk
 
+      - name: Check safety before publishing APK
+        id: safety
+        env:
+          HAS_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$HAS_KEY" = "true" ] && [ "$IS_PRIVATE" != "true" ]; then
+            echo "can_publish=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Refusing to publish APK containing GEMINI_API_KEY on a public repository. Make the repo private or use an in-app API key instead."
+          else
+            echo "can_publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload APK artifact
+        if: steps.safety.outputs.can_publish == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: PocketDost-debug-apk
@@ -49,7 +63,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release for easy phone download
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.safety.outputs.can_publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.1.0-preview
@@ -64,5 +78,5 @@ jobs:
             - **Pipo** (Matcha Froggie · Bright · "Hey Pipo")
 
             Tap **PocketDost-debug.apk** below to download and install on Android.
-            Note: No `GEMINI_API_KEY` is embedded in public builds unless configured as a repository secret.
+            Note: No `GEMINI_API_KEY` is embedded in public builds.
           files: PocketDost-debug.apk
