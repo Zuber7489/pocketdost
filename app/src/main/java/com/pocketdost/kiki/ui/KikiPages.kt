@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -69,6 +72,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,6 +95,7 @@ enum class KikiRoute {
     MEMORIES,
     VOICE,
     WAKE_PHRASE,
+    API_KEY,
     CAPABILITIES,
 }
 
@@ -403,6 +409,7 @@ fun SettingsPage(
     showSubtitles: Boolean,
     wakeWordEnabled: Boolean,
     wakePhrase: String,
+    apiKeyMasked: String,
     memoriesCount: Int,
     messageCount: Int,
     pendingTaskCount: Int,
@@ -549,6 +556,13 @@ fun SettingsPage(
                     title = "Custom Wake Phrase",
                     subtitle = "Currently: \"$wakePhrase\"",
                     onClick = { onNavigate(KikiRoute.WAKE_PHRASE) },
+                )
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+                PageNavRow(
+                    icon = Icons.Rounded.Key,
+                    title = "Gemini API Key",
+                    subtitle = apiKeyMasked,
+                    onClick = { onNavigate(KikiRoute.API_KEY) },
                 )
                 HorizontalDivider(color = CardBorder, modifier = Modifier.padding(horizontal = 14.dp))
                 val ctx = LocalContext.current
@@ -1220,6 +1234,209 @@ fun CapabilitiesPage(
                 }
             }
             Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+fun ApiKeyPage(
+    activeCharacter: CharacterProfile,
+    apiKeyMasked: String,
+    hasLocalApiKey: Boolean,
+    onSaveKey: (String) -> Unit,
+    onClearKey: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
+    val accent = Color(activeCharacter.palette.accent)
+    val deep = Color(activeCharacter.palette.accentDeep)
+    val bg = Color(activeCharacter.palette.pageBg)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        PageTopBar(
+            title = "Gemini API Key",
+            onBack = onBack,
+            trailingActionText = if (draft.isNotBlank()) "Save" else null,
+            onTrailingAction = if (draft.isNotBlank()) {
+                {
+                    onSaveKey(draft)
+                    draft = ""
+                    onBack()
+                }
+            } else {
+                null
+            },
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            PageGroup("CURRENT STATUS") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(activeCharacter.palette.activeTint)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = deep,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hasLocalApiKey) "Saved on this device" else "Key status",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DeepInk,
+                        )
+                        Text(
+                            text = apiKeyMasked,
+                            fontSize = 12.5.sp,
+                            color = MutedInk,
+                        )
+                    }
+                }
+            }
+
+            PageGroup("SET OR UPDATE KEY") {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Paste your Gemini API key below to enable live voice chat with ${activeCharacter.displayName}.",
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = MutedInk,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(bg)
+                            .border(1.dp, accent, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = "Paste API key here",
+                                    fontSize = 14.5.sp,
+                                    color = MutedInk.copy(alpha = 0.6f),
+                                )
+                            }
+                            BasicTextField(
+                                value = draft,
+                                onValueChange = { draft = it.trim() },
+                                singleLine = true,
+                                cursorBrush = SolidColor(accent),
+                                visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                                textStyle = TextStyle(color = DeepInk, fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = if (reveal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (reveal) "Hide key" else "Show key",
+                            tint = MutedInk,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { reveal = !reveal },
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (draft.isNotBlank()) deep else Color(0xFFD9C7C5))
+                                .clickable(enabled = draft.isNotBlank()) {
+                                    onSaveKey(draft)
+                                    draft = ""
+                                    onBack()
+                                }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Save on phone",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                        }
+
+                        if (hasLocalApiKey) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFFEE2E2))
+                                    .clickable {
+                                        onClearKey()
+                                        draft = ""
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Remove",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFB91C1C),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            PageGroup("PRIVACY") {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Stored only on your phone",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DeepInk,
+                    )
+                    Text(
+                        text = "Your key stays inside this app's no-backup private storage, is never baked into the APK, and is sent only directly to Google's Gemini API.",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MutedInk,
+                    )
+                }
+            }
         }
     }
 }

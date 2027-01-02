@@ -300,7 +300,10 @@ fun PocketDostScreen(
                 }
 
                 if (!state.hasApiKey) {
-                    InlineAlertBanner("Set GEMINI_API_KEY in .env to wake $charName.")
+                    InlineAlertBanner(
+                        text = "Tap to add your Gemini API key and wake $charName.",
+                        onClick = { currentRoute = KikiRoute.API_KEY },
+                    )
                 }
                 state.errorMessage?.let { err ->
                     InlineAlertBanner(err)
@@ -607,6 +610,7 @@ fun PocketDostScreen(
                             showSubtitles = state.showSubtitles,
                             wakeWordEnabled = state.wakeWordEnabled,
                             wakePhrase = state.wakePhrase,
+                            apiKeyMasked = state.apiKeyMasked,
                             memoriesCount = state.userContext.memories.size,
                             messageCount = state.messages.size,
                             pendingTaskCount = pendingTaskCount,
@@ -665,6 +669,16 @@ fun PocketDostScreen(
                             onSavePhrase = viewModel::updateWakePhrase,
                             onBack = { currentRoute = KikiRoute.SETTINGS },
                             characterName = charName,
+                        )
+                        KikiRoute.API_KEY -> ApiKeyPage(
+                            activeCharacter = activeChar,
+                            apiKeyMasked = state.apiKeyMasked,
+                            hasLocalApiKey = state.hasLocalApiKey,
+                            onSaveKey = viewModel::saveApiKey,
+                            onClearKey = viewModel::clearLocalApiKey,
+                            onBack = {
+                                currentRoute = if (state.hasApiKey) KikiRoute.SETTINGS else KikiRoute.HOME
+                            },
                         )
                         KikiRoute.CAPABILITIES -> CapabilitiesPage(
                             onBack = { currentRoute = KikiRoute.SETTINGS },
@@ -1362,13 +1376,17 @@ private fun ChatHistorySheet(
 }
 
 @Composable
-private fun InlineAlertBanner(text: String) {
+private fun InlineAlertBanner(
+    text: String,
+    onClick: (() -> Unit)? = null,
+) {
     Surface(
         color = Color(0xFFFEF3C7),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 4.dp),
+            .padding(horizontal = 24.dp, vertical = 4.dp)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
     ) {
         Text(
             text = text,

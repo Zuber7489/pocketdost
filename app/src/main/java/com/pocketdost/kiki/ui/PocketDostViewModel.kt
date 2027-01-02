@@ -28,6 +28,7 @@ import com.pocketdost.kiki.model.CharacterMood
 import com.pocketdost.kiki.model.CharacterProfile
 import com.pocketdost.kiki.model.CharacterRegistry
 import com.pocketdost.kiki.model.ChatMessage
+import com.pocketdost.kiki.model.GeminiApiKeyStore
 import com.pocketdost.kiki.model.KikiTask
 import com.pocketdost.kiki.model.KikiVoice
 import com.pocketdost.kiki.model.UserContext
@@ -77,6 +78,8 @@ data class PocketDostUiState(
     val errorMessage: String? = null,
     val hasApiKey: Boolean = BuildConfig.GEMINI_API_KEY.isNotBlank() &&
         BuildConfig.GEMINI_API_KEY != "your_gemini_api_key_here",
+    val hasLocalApiKey: Boolean = false,
+    val apiKeyMasked: String = "Not set · tap to add",
 )
 
 class PocketDostViewModel(application: Application) : AndroidViewModel(application) {
@@ -287,9 +290,11 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         onError = { err ->
             _uiState.update { it.copy(errorMessage = err, isLiveConnecting = false) }
         },
+        apiKeyProvider = { GeminiApiKeyStore.resolve(getApplication()) },
     )
 
     private fun loadInitialState(): PocketDostUiState {
+        val app = getApplication<Application>()
         val activeCharacter = CharacterRegistry.byId(prefs.getString(KEY_CHARACTER_ID, null))
         val userName = prefs.getString(KEY_USER_NAME, "Yaar")?.takeIf { it.isNotBlank() } ?: "Yaar"
         val voice = prefs.getString(KEY_VOICE_NAME, null)?.let { KikiVoice.fromWireName(it) } ?: activeCharacter.defaultVoice
@@ -314,6 +319,9 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
             wakePhrase = wakePhrase,
             messages = savedHistory,
             tasks = savedTasks,
+            hasApiKey = GeminiApiKeyStore.hasKey(app),
+            hasLocalApiKey = GeminiApiKeyStore.hasLocalOverride(app),
+            apiKeyMasked = GeminiApiKeyStore.masked(app),
         )
     }
 
@@ -1028,6 +1036,30 @@ class PocketDostViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { state ->
             state.copy(userContext = state.userContext.copy(userName = sanitized))
         }
+    }
+
+    fun saveApiKey(rawKey: String) {
+        val app = getApplication<Application>()
+        val clean = rawKey.trim()
+        GeminiApiKeyStore.saveLocal(app, clean)
+        if (_uiState.value.isLiveConnected || _uiState.value.isLiveConnecting) {
+            liveClient.disconnect()
+        }
+        val hasKey = GeminiApiKeyStore.hasKey(app)
+        _uiState.update {
+            it.copy(
+                hasApiKey = hasKey,
+                hasLocalApiKey = GeminiApiKeyStore.hasLocalOverride(app),
+                apiKeyMasked = GeminiApiKeyStore.masked(app),
+                errorMessage = if (hasKey) null else it.errorMessage,
+            )
+        }
+        syncWakeWordState()
+        showSessionNotice(if (clean.isNotEmpty()) "Gemini API key saved on this phone" else "Saved API key cleared")
+    }
+
+    fun clearLocalApiKey() {
+        saveApiKey("")
     }
 
     fun selectVoice(voice: KikiVoice) {

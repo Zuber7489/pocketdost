@@ -58,6 +58,7 @@ class GeminiLiveClient(
     private val onOpenBrowserSearch: (query: String) -> Boolean = { false },
     private val onTranscript: (isUser: Boolean, text: String) -> Unit,
     private val onError: (String) -> Unit,
+    private val apiKeyProvider: () -> String = { BuildConfig.GEMINI_API_KEY.trim() },
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient = OkHttpClient.Builder()
@@ -91,9 +92,9 @@ class GeminiLiveClient(
         captureMic: Boolean,
         preserveResumption: Boolean,
     ) {
-        val apiKey = BuildConfig.GEMINI_API_KEY.trim()
+        val apiKey = apiKeyProvider().trim()
         if (apiKey.isEmpty() || apiKey == "your_gemini_api_key_here") {
-            onError("GEMINI_API_KEY is missing in .env")
+            onError("Add your Gemini API key in Settings to start voice chat.")
             return
         }
 
@@ -703,7 +704,7 @@ class GeminiLiveClient(
         }
 
         if (root.containsKey("goAway")) {
-            val apiKey = BuildConfig.GEMINI_API_KEY.trim()
+            val apiKey = apiKeyProvider().trim()
             val handle = resumptionHandle
             if (apiKey.isNotBlank() && !handle.isNullOrBlank()) {
                 scope.launch(Dispatchers.Main) {
@@ -988,7 +989,7 @@ class GeminiLiveClient(
         }
 
         // 3. Fallback to Gemini REST google_search grounding (uses gemini-3.8-flash if quota permits)
-        val apiKey = BuildConfig.GEMINI_API_KEY.trim()
+        val apiKey = apiKeyProvider().trim()
         if (apiKey.isNotEmpty()) {
             val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=$apiKey"
             val bodyJson = buildJsonObject {

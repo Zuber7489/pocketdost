@@ -95,8 +95,8 @@ class VoicePreviewHelper(private val appContext: Context) {
     }
 
     private fun fetchAndCacheWav(voiceName: String, outFile: File): File? {
-        val apiKey = BuildConfig.GEMINI_API_KEY.trim()
-        if (apiKey.isEmpty() || apiKey == "your_gemini_api_key_here") return null
+        val apiKey = com.pocketdost.kiki.model.GeminiApiKeyStore.resolve(appContext)
+        if (apiKey.isEmpty()) return null
 
         val bodyObj = buildJsonObject {
             put("model", "gemini-3.8-flash-tts")
